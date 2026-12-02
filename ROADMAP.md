@@ -17,7 +17,7 @@ An empty cell is work not done; "n/a" is work that does not exist for that repos
 | `mobile-id-mock` | yes | | | | | | |
 | `SID-mock` | yes | | own workflows | Docker Hub | | Dependabot | |
 | `smart-id-mock` | | | own workflow | | | | `CLAUDE.md` |
-| `ee-eid-test-pki` | | | own workflow | GHCR | | | `CLAUDE.md` |
+| `ee-eid-test-pki` | yes | yes | yes, beside its own image job | GHCR | yes | | `CLAUDE.md` |
 | `TSL-test-server` | | | | | | | |
 | `DD4J-test-application` | | | | | | | |
 | `mock-ocsp` | | | | Docker Hub, old | | | |

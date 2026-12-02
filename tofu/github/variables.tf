@@ -36,8 +36,8 @@ variable "repos" {
   # Starting small: a repository not listed here has no ruleset and is untouched. Removing an
   # entry deletes that repository's rulesets. required_checks: fill one in only once its job
   # has reported on a pull request, under the name the run shows.
-  # Not yet under rules: smart-id-mock, ee-eid-test-pki, TSL-test-server, mock-ocsp,
-  # DD4J-test-application, nordic-testing-days-2024-talk.
+  # Not yet under rules: smart-id-mock, TSL-test-server, mock-ocsp, DD4J-test-application,
+  # nordic-testing-days-2024-talk.
   default = {
     # this repository. The check is ci-self.yml's job: caller job / called job.
     ".github" = { required_checks = ["ci / ci"] }
@@ -46,5 +46,9 @@ variable "repos" {
     # workflow's token: creating a tag is open there, moving and deleting one are not.
     SID-mock       = { workflow_creates_tags = true }
     mobile-id-mock = {} # new, created by repos.tf; where a ruleset change is tried first
+    # The test PKI. Its ci.yml has two jobs that report on a pull request: `test` (the image,
+    # built and run) and the shared gate (caller job / called job). Tags are an owner's: a v* tag
+    # publishes a version.
+    ee-eid-test-pki = { required_checks = ["test", "gate / ci"] }
   }
 }
