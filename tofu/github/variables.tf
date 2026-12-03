@@ -31,6 +31,7 @@ variable "repos" {
     required_approvals        = optional(number, 0)   # a maintainer merges their own PR; raise it when a second reviewer exists
     require_code_owner_review = optional(bool, false) # with it on, an owner's own PR needs another owner
     protect_tags              = optional(bool, true)  # false: no tag ruleset at all
+    admin_bypass_mode         = optional(string)      # "always": owners push to this default branch directly; unset: var.admin_bypass_mode
     workflow_creates_tags     = optional(bool, false) # release on merge: anyone with write may CREATE a tag; moving and deleting stay with owners
   }))
   # Starting small: a repository not listed here has no ruleset and is untouched. Removing an
@@ -55,5 +56,10 @@ variable "repos" {
     # built and run) and the shared gate (caller job / called job). Tags are an owner's: a v* tag
     # publishes a version.
     ee-eid-test-pki = { required_checks = ["test", "gate / ci"] }
+    # The lab (repos.tf). It publishes nothing and its owners push to main directly, which is
+    # the owners' bypass here and nobody else's: any other identity, an App or an agent's token
+    # that came to cover this repository included, needs a pull request and an approval it
+    # cannot give itself. Tags are an owner's.
+    test-government-lab = { admin_bypass_mode = "always", required_approvals = 1 }
   }
 }

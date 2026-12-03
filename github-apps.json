@@ -11,7 +11,7 @@
     {
       "slug": "test-government-agents",
       "purpose": "The agents' git identity: test-government-agents[bot] pushes branches and is the PR author, so a person can approve. Short-lived installation tokens, minted on the maintainer's machine.",
-      "installs": "selected repositories: the mock repositories, never .github",
+      "installs": "selected repositories: the mock repositories, never .github and never test-government-lab",
       "permissions": {
         "metadata":      { "level": "read",  "why": "baseline; every App has it" },
         "contents":      { "level": "write", "why": "clone and push branches (the rulesets keep it off default branches, and off tags except in a repository with workflow_creates_tags, where creating one is open)" },
