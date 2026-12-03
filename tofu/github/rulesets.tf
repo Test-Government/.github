@@ -7,7 +7,9 @@
 #
 # What these rules do and do not do:
 #   - Nothing reaches a default branch except through a pull request, organisation owners
-#     included, and nobody force-pushes or deletes one.
+#     included, and nobody force-pushes or deletes one. A repository may set admin_bypass_mode
+#     "always" for itself: its owners then push to the default branch directly, and everybody
+#     else still needs a pull request.
 #   - With required_approvals = 0, the default, whoever may merge a pull request may merge their
 #     own. The rules do not decide WHO may merge: that is write access, and for an agent session
 #     the token it works with (README.md).
@@ -35,7 +37,7 @@ resource "github_repository_ruleset" "default_branch" {
   bypass_actors {
     actor_id    = 1
     actor_type  = "OrganizationAdmin"
-    bypass_mode = var.admin_bypass_mode
+    bypass_mode = coalesce(each.value.admin_bypass_mode, var.admin_bypass_mode)
   }
 
   rules {

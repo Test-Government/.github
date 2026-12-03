@@ -33,7 +33,9 @@ through. First-time setup, or recreating it from nothing: [BOOTSTRAP.md](BOOTSTR
   (`workflow_creates_tags = true`) and the merged pull request is the release decision. Moving
   or deleting an existing tag stays with owners.
 - **Organisation owners** bypass the tag rule, and the default-branch rule only through a pull
-  request (`admin_bypass_mode`): nobody pushes to a default branch directly.
+  request (`admin_bypass_mode`): nobody pushes to a default branch directly. The one exception
+  is `test-government-lab`, which publishes nothing: its owners push to `main` directly, and
+  everybody else needs a pull request and an approval there.
 - **The agents App** (`github-apps.json`, `scripts/github-app.sh`) is declared for unsupervised
   workers and is not in use: nothing mints its tokens today.
 - **Workflow files:** the tokens agents work with have no Workflows permission, so changes under
