@@ -45,8 +45,13 @@ variable "repos" {
     # Smart-ID v2 only: no new work, fixed if it breaks for someone (default branch master).
     # Its workflow releases on every merge to master and creates the version tag itself, with the
     # workflow's token: creating a tag is open there, moving and deleting one are not.
-    SID-mock       = { workflow_creates_tags = true }
-    mobile-id-mock = {} # new, created by repos.tf; where a ruleset change is tried first
+    SID-mock = { workflow_creates_tags = true }
+    # Created by repos.tf; where a ruleset change is tried first. Every merge to its main is
+    # published as a version (image and chart; no tag is made, so tags stay an owner's). The
+    # merge is the release, so it takes an approval, which an author cannot give themselves: an
+    # App or an agent's token cannot land its own pull request. An owner merges their own through
+    # the owner's bypass (admin_bypass_mode).
+    mobile-id-mock = { required_approvals = 1 }
     # The test PKI. Its ci.yml has two jobs that report on a pull request: `test` (the image,
     # built and run) and the shared gate (caller job / called job). Tags are an owner's: a v* tag
     # publishes a version.

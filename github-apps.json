@@ -14,7 +14,7 @@
       "installs": "selected repositories: the mock repositories, never .github and never test-government-lab",
       "permissions": {
         "metadata":      { "level": "read",  "why": "baseline; every App has it" },
-        "contents":      { "level": "write", "why": "clone and push branches (the rulesets keep it off default branches and tags)" },
+        "contents":      { "level": "write", "why": "clone and push branches (the rulesets keep it off default branches, and off tags except in a repository with workflow_creates_tags, where creating one is open)" },
         "pull_requests": { "level": "write", "why": "open and update pull requests" },
         "issues":        { "level": "write", "why": "the maintenance queue: comment on and close the issues the scheduled checks open" },
         "actions":       { "level": "read",  "why": "read workflow runs and logs of its own pushes" },
