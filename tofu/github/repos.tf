@@ -3,7 +3,7 @@
 # repos_imported.tf and skips everything declared in this file.
 #
 # A new repository: add a block here AND an entry in var.repos (the rulesets), then
-# local.created_repos below, so its rulesets wait for it. Creating needs the admin token to cover
+# local.created_repos below, so its rulesets wait for it. The one exception is the lab, below. Creating needs the admin token to cover
 # "All repositories".
 
 # Mobile-ID RP API mock. Created with one commit (README and licence) so the default branch exists:
@@ -16,6 +16,35 @@ resource "github_repository" "mobile_id_mock" {
 
   auto_init        = true
   license_template = "mit" # as the organisation's other repositories
+
+  has_issues   = true
+  has_projects = false
+  has_wiki     = false
+
+  allow_merge_commit     = true
+  allow_squash_merge     = true
+  allow_rebase_merge     = true
+  delete_branch_on_merge = true
+
+  archive_on_destroy = true # a removed block or a destroy archives; it never deletes
+
+  lifecycle {
+    ignore_changes = [has_downloads] # deprecated; omitted, it diffs true -> false on every plan
+  }
+}
+
+# The lab: the mocks, the test PKI and the trust list server deployed together on one cluster,
+# with one smoke test. Public so that it can be read without membership of the organisation.
+# It publishes nothing, and its owner pushes to its default branch directly: it is deliberately
+# NOT in var.repos, so it has no rulesets, and for that reason it is in no token an agent
+# session works with (README.md: without a ruleset a branch push reaches the default branch).
+# Created empty: the first push brings the history, licence included.
+# `adopt` walks var.repos and so does not bring this one back into a fresh state:
+# `devbox run github-tofu import github_repository.test_government_lab test-government-lab`.
+resource "github_repository" "test_government_lab" {
+  name        = "test-government-lab"
+  description = "The Test-Government eID test doubles deployed together on Kubernetes, with a smoke test"
+  visibility  = "public"
 
   has_issues   = true
   has_projects = false
