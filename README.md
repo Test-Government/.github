@@ -89,15 +89,17 @@ devbox run github-tofu apply
   reverted by the next apply.
 - **An App permission:** change `github-apps.json` first, with its reason; then click it in the
   App's settings and approve the update on the installation; then
-  `scripts/github-app.sh test-government-agents verify`.
+  `scripts/github-app.sh <slug> verify`, which also fails when the App is installed on all
+  repositories.
 - **Renovate on another repository:** a `renovate.json` there, then install the App
   `test-government-renovate` on it (Organisation settings → GitHub Apps → Configure →
-  Repository access). `gh workflow run renovate.yml -R Test-Government/.github -f dryRun=true`
-  shows what it would do.
+  Repository access). Actions → renovate → Run workflow with "dry run" ticked shows what it
+  would do.
 - **A token for an agent:** `scripts/github-app.sh test-government-agents token <repo>…` prints a
   one-hour token for those repositories alone.
-- **A fresh clone:** state is local and gitignored. `devbox run github-tofu adopt` rebuilds it
-  from GitHub. There is no lock: one applier at a time.
+- **A fresh clone:** state is local, gitignored and encrypted with a passphrase from the admin
+  wallet. `devbox run github-tofu adopt` rebuilds rulesets and repositories from GitHub; the
+  two Actions secrets are put again by the next apply. There is no lock: one applier at a time.
 - **Rollback:** `devbox run github-tofu apply -var enforcement=disabled` turns the rulesets off.
   There is no dry run: `evaluate` enforcement is Enterprise-only.
 - **Your bypass:** `gh api repos/Test-Government/<repo>/rules/branches/<default branch>` returns

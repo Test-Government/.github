@@ -24,3 +24,11 @@
 
 # Another wallet tool instead of KeePass: a command that prints the token.
 # GITHUB_TOKEN_CMD="secret-tool lookup service github org test-government"
+
+# The passphrase tofu encrypts the state with: an entry of the same wallet (its Password field),
+# or a command that prints it.
+# GH_ADMIN_KP_STATE_ENTRY=tofu-state-passphrase
+# TOFU_STATE_PASSPHRASE_CMD="secret-tool lookup service tofu-state org test-government"
+
+# Where scripts/github-app.sh saved the Renovate App's id and key (app-id, private-key.pem).
+# RENOVATE_CRED_DIR="$HOME/.config/test-government/test-government-renovate"

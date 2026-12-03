@@ -35,10 +35,10 @@
       "installs": "selected repositories: the ones that have a renovate.json (mobile-id-mock first), never .github",
       "permissions": {
         "metadata":             { "level": "read",  "why": "baseline; every App has it" },
-        "contents":             { "level": "write", "why": "push the renovate/* branches (the rulesets keep it off default branches and tags)" },
+        "contents":             { "level": "write", "why": "push the renovate/* branches (the rulesets keep it off default branches, and off tags except in a repository with workflow_creates_tags)" },
         "pull_requests":        { "level": "write", "why": "open, update and close its pull requests" },
         "issues":               { "level": "write", "why": "the dependency dashboard, an issue Renovate keeps" },
-        "workflows":            { "level": "write", "why": "a bump of a pinned action changes a file under .github/workflows; without it Renovate cannot push that branch" },
+        "workflows":            { "level": "write", "why": "a bump of a pinned action changes a file under .github/workflows; without it Renovate cannot push that branch. A branch workflow can ask for packages:write, so with this permission the App's key is publish rights on every repository it is installed on, and is kept as such" },
         "statuses":             { "level": "write", "why": "reads the branch's commit statuses and writes renovate/stability-days, the minimumReleaseAge wait" },
         "checks":               { "level": "read",  "why": "reads check results of its branches" },
         "vulnerability_alerts": { "level": "read",  "why": "the vulnerabilityAlerts rule of a renovate.json; without it every run reports a repository problem" }

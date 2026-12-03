@@ -7,12 +7,18 @@
 # a repository to Renovate is: a renovate.json there, and the App installed on it. Nothing
 # changes here.
 #
-# This workflow publishes nothing. It can be started by hand, also as a dry run that only logs.
+# This workflow publishes nothing. It can be started by hand, also as a dry run that only logs,
+# and does its work on main only. Until the App's secrets exist it ends green, having done nothing.
+#
+# Renovate's own image is not pinned: the action runs the newest image of its major line, so a
+# security fix of Renovate arrives at the next run. The action itself is pinned.
 name: renovate
 
 on:
   schedule:
-    - cron: "23 3 * * *" # daily, 03:23 UTC
+    # Daily, 01:23 or 02:23 in Tallinn: inside "before 4am on monday", Renovate's own window for
+    # lock file maintenance, in the time zone the repositories' renovate.json name.
+    - cron: "23 23 * * *"
   workflow_dispatch:
     inputs:
       dryRun:
@@ -31,14 +37,26 @@ concurrency:
 
 jobs:
   renovate:
-    if: github.repository == 'Test-Government/.github'
+    if: github.repository == 'Test-Government/.github' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: are the App's secrets there
+        id: configured
+        env:
+          APP_ID: ${{ secrets.RENOVATE_APP_ID }}
+        run: |
+          if [ -n "$APP_ID" ]; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No RENOVATE_APP_ID: the App is not set up (BOOTSTRAP.md). Nothing was done." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       # No `repositories`: the token covers every repository the App is installed on, which is
       # what autodiscovery walks.
       - name: mint the App's token
         id: app
+        if: steps.configured.outputs.yes == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.RENOVATE_APP_ID }}
@@ -46,6 +64,7 @@ jobs:
           owner: Test-Government
 
       - name: Renovate
+        if: steps.configured.outputs.yes == 'true'
         uses: renovatebot/github-action@ebcbb513d07ead4d9c0c2139064301db05e84a3e # v46.3.15
         with:
           token: ${{ steps.app.outputs.token }}
