@@ -14,7 +14,7 @@ An empty cell is work not done; "n/a" is work that does not exist for that repos
 | Repository | Rulesets | `devbox run ci` | Calls shared CI | Image published | Helm chart | Dependency updates | Agent file |
 |---|---|---|---|---|---|---|---|
 | `.github` | yes | yes | yes (`ci-self.yml`) | n/a | n/a | | `AGENTS.md` |
-| `mobile-id-mock` | yes | yes | yes | GHCR | yes | `renovate.json`, nothing runs it yet | `AGENTS.md` |
+| `mobile-id-mock` | yes | yes | yes | GHCR | yes | Renovate, once the App is installed | `AGENTS.md` |
 | `SID-mock` | yes | | own workflows | GHCR, Docker Hub | yes | Dependabot | |
 | `smart-id-mock` | | | own workflow | | | | `CLAUDE.md` |
 | `ee-eid-test-pki` | yes | yes | yes, beside its own image job | GHCR | yes | | `CLAUDE.md` |
@@ -71,10 +71,11 @@ Before a repository's images or charts are relied on:
 - write the two placeholder sections of `CONTRIBUTING.md`: tests, and releases and versions.
 
 ### 5. Dependency updates on one repository
-Renovate, on `mobile-id-mock` first, to learn what installing its App takes: the repository has
-its `renovate.json`. It needs the
-Workflows permission to change files under `.github/workflows/`, which agents here do not get:
-decide between granting it to Renovate's App and letting Renovate propose while a person pushes.
+Renovate, on `mobile-id-mock` first. It runs in this repository (`renovate.yml`) as the
+organisation's own App `test-government-renovate`, not as a hosted App: the App has the Workflows
+permission, which agents here do not get, so that a bump of a pinned action can be proposed; its
+key is a secret of this repository alone. A repository joins by a `renovate.json` and the App's
+installation on it. Nothing merges by itself: automerge is each repository's own later decision.
 actionlint does not check a bumped SHA-pinned action; `ci-self.yml` runs the bumped job.
 
 ### 6. Agent instructions in every repository

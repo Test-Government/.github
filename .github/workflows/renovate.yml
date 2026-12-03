@@ -1,0 +1,58 @@
+# Renovate for the organisation, run here and not by a hosted App: it works as the
+# organisation's own App `test-government-renovate` (github-apps.json), whose id and key are
+# secrets of this repository alone (tofu/github/actions_secrets.tf).
+#
+# It walks every repository the App is installed on and reads that repository's own
+# renovate.json; one without the file is left alone, with no onboarding pull request. So adding
+# a repository to Renovate is: a renovate.json there, and the App installed on it. Nothing
+# changes here.
+#
+# This workflow publishes nothing. It can be started by hand, also as a dry run that only logs.
+name: renovate
+
+on:
+  schedule:
+    - cron: "23 3 * * *" # daily, 03:23 UTC
+  workflow_dispatch:
+    inputs:
+      dryRun:
+        description: "dry run: log what would be done, open nothing"
+        type: boolean
+        default: false
+      logLevel:
+        description: "log level"
+        default: "info"
+
+permissions: {} # Renovate works with the App's token minted below, not with GITHUB_TOKEN
+
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    if: github.repository == 'Test-Government/.github'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # No `repositories`: the token covers every repository the App is installed on, which is
+      # what autodiscovery walks.
+      - name: mint the App's token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RENOVATE_APP_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          owner: Test-Government
+
+      - name: Renovate
+        uses: renovatebot/github-action@ebcbb513d07ead4d9c0c2139064301db05e84a3e # v46.3.15
+        with:
+          token: ${{ steps.app.outputs.token }}
+        env:
+          RENOVATE_PLATFORM: github
+          RENOVATE_AUTODISCOVER: "true"
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: required
+          LOG_LEVEL: ${{ inputs.logLevel || 'info' }}
+          RENOVATE_DRY_RUN: ${{ inputs.dryRun && 'full' || '' }}

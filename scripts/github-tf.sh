@@ -8,7 +8,8 @@
 # Run by an organisation owner on their own machine, never in an agent session.
 #
 # GITHUB_TOKEN: a fine-grained PAT, resource owner = the organisation, the repositories in
-# var.repos, Repository permissions Administration: read and write (Metadata comes with it).
+# var.repos, Repository permissions Administration: read and write (Metadata comes with it) and
+# Secrets: read and write (the Renovate App's two Actions secrets).
 # Not `gh auth token`: it lacks the permission, and widening it with classic scopes covers every
 # organisation you belong to.
 #
@@ -34,8 +35,17 @@
 #                             at your system's if that is the one that reaches the hardware key
 # The token is in no file of this repository and is never printed.
 #
-# State is LOCAL and gitignored: it holds ruleset ids and no secret, and is rebuilt from GitHub
-# with `adopt`, so any owner can apply from a fresh clone. One applier at a time: there is no lock.
+# The Renovate App's id and private key become Actions secrets of this repository
+# (tofu/github/actions_secrets.tf). They are read from where `scripts/github-app.sh
+# test-government-renovate catch` saved them:
+#        RENOVATE_CRED_DIR    default ~/.config/test-government/test-government-renovate
+#                             (app-id, private-key.pem)
+# Without both files the two variables stay empty: nothing is created, and secrets an earlier
+# apply from this state created are planned for removal. Read the plan.
+#
+# State is LOCAL and gitignored: it holds ruleset ids and, once the Renovate secrets are applied,
+# the App's private key. Rulesets and repositories are rebuilt from GitHub with `adopt`, so any
+# owner can apply from a fresh clone. One applier at a time: there is no lock.
 set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 DIR="$ROOT/tofu/github"
@@ -114,6 +124,13 @@ if [ -z "${GITHUB_TOKEN:-}" ]; then
 fi
 [ -n "${GITHUB_TOKEN:-}" ] || { echo "github-tf: the admin token is empty (wallet entry '${GH_ADMIN_KP_ENTRY:-}' has no password?)" >&2; exit 1; }
 export GITHUB_TOKEN
+
+RENOVATE_CRED_DIR="${RENOVATE_CRED_DIR:-$HOME/.config/test-government/test-government-renovate}"
+if [ -f "$RENOVATE_CRED_DIR/app-id" ] && [ -f "$RENOVATE_CRED_DIR/private-key.pem" ]; then
+  TF_VAR_renovate_app_id=$(cat "$RENOVATE_CRED_DIR/app-id")
+  TF_VAR_renovate_app_private_key=$(cat "$RENOVATE_CRED_DIR/private-key.pem")
+  export TF_VAR_renovate_app_id TF_VAR_renovate_app_private_key
+fi
 
 tofu -chdir="$DIR" init -input=false >&2
 

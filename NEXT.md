@@ -7,6 +7,9 @@ The next steps, in order. At most 40 lines. Delete a line when it is done.
 1. Apply once this has merged, and before the next merge to `mobile-id-mock`'s `main`: 1 to
    change (`mobile-id-mock`'s tag ruleset, without the creation rule). Its workflow creates the
    version tag after image and chart are pushed; with the rule still on, that step fails.
+2. Renovate (`BOOTSTRAP.md`, step 8), after this has merged: add **Secrets: Read and write** to
+   the admin token; create and install the App `test-government-renovate` on `mobile-id-mock`
+   only; apply (2 to add); start `renovate.yml` as a dry run and read the log.
 
 ## Ready
 

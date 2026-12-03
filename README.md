@@ -59,6 +59,8 @@ through. First-time setup, or recreating it from nothing: [BOOTSTRAP.md](BOOTSTR
 | `scripts/github-app.sh` | creates, verifies and mints tokens for the App |
 | `.github/workflows/ci.yml` | the one CI job every repository calls: it runs that repository's `devbox run ci` and nothing else |
 | `.github/workflows/ci-self.yml` | this repository's own CI: calls `ci.yml` from the same checkout, so a change to the shared job or a bump of its pinned actions runs before it merges |
+| `.github/workflows/renovate.yml` | Renovate, daily, as the App `test-government-renovate`, over every repository that App is installed on; each has its own `renovate.json` |
+| `tofu/github/actions_secrets.tf` | that App's id and key as Actions secrets of this repository |
 | `templates/CODEOWNERS`, `templates/ci-caller.yml` | what each repository starts from |
 
 Not inherited from here, so each repository keeps its own: `LICENSE`, `CODEOWNERS`, and formatter
@@ -86,6 +88,10 @@ devbox run github-tofu apply
 - **An App permission:** change `github-apps.json` first, with its reason; then click it in the
   App's settings and approve the update on the installation; then
   `scripts/github-app.sh test-government-agents verify`.
+- **Renovate on another repository:** a `renovate.json` there, then install the App
+  `test-government-renovate` on it (Organisation settings → GitHub Apps → Configure →
+  Repository access). `gh workflow run renovate.yml -R Test-Government/.github -f dryRun=true`
+  shows what it would do.
 - **A token for an agent:** `scripts/github-app.sh test-government-agents token <repo>…` prints a
   one-hour token for those repositories alone.
 - **A fresh clone:** state is local and gitignored. `devbox run github-tofu adopt` rebuilds it
@@ -98,7 +104,8 @@ devbox run github-tofu apply
 
 ## What stays a click
 
-- Which repositories the App is installed on.
+- Which repositories an App is installed on: the API for it wants a user's OAuth token of the
+  App itself, which no token here is.
 - Possibly a GHCR package's visibility. Not verified: a new package may be private even under a
   public repository, or may follow the repository's visibility. Check at the first release and
   correct this line.

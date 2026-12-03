@@ -1,7 +1,8 @@
 # Bootstrap — setting this repository up, once
 
 Recreating the organisation's setup from nothing. `plan` and `apply` have run as written here.
-Not yet exercised: `adopt`, `import-repos` and the App script's network paths.
+Not yet exercised: `adopt`, `import-repos`, the App script's network paths, the Actions secrets
+and `renovate.yml`.
 
 Everything below runs on your own machine, as an owner of the organisation.
 
@@ -28,7 +29,14 @@ Everything below runs on your own machine, as an owner of the organisation.
    comes: `scripts/github-app.sh test-government-agents manifest`, then `catch`, one Create
    click, one Install click ("Only select repositories": the mock repositories, **not**
    `.github`), then `install-id` and `verify`. Move the private key into a wallet.
-8. Optional: `devbox run github-tofu import-repos` imports every repository in `var.repos` that
+8. Renovate's App, `test-government-renovate`: `scripts/github-app.sh test-government-renovate
+   manifest`, then `catch`, one Create click, one Install click ("Only select repositories":
+   the ones that have a `renovate.json`, **not** `.github`), then `install-id` and `verify`.
+   Then `devbox run github-tofu plan` shows two Actions secrets of `.github` to add
+   (`RENOVATE_APP_ID`, `RENOVATE_APP_PRIVATE_KEY`, read from where `catch` saved them); apply.
+   Start `renovate.yml` once as a dry run and read its log. Keep a copy of the key in a wallet:
+   the wrapper needs the files at every later apply, or it plans to remove the secrets.
+9. Optional: `devbox run github-tofu import-repos` imports every repository in `var.repos` that
    `repos.tf` does not already declare and writes `tofu/github/repos_imported.tf` from its current
    settings, so adopting them changes nothing. Edit the generated file as the notes in
    `scripts/github-tf.sh` say, commit, plan (imports, no change), apply. From then on `.github`
@@ -50,12 +58,14 @@ you belong to.
 4. **Repository access:** All repositories. (Selected repositories also works, but then every new
    repository has to be added to the token as well as to `var.repos`.)
 5. **Repository permissions:** **Administration: Read and write**. Metadata: Read is added by
-   GitHub. Nothing else, and no organisation permission: the rulesets are repository rulesets.
+   GitHub. **Secrets: Read and write**, for the Renovate App's two Actions secrets of `.github`.
+   Nothing else, and no organisation permission: the rulesets are repository rulesets.
 6. Generate. If the organisation requires approval of fine-grained tokens, the token is pending
    until an owner approves it: Organisation settings → Personal access tokens → Pending requests.
 
 What that permission is used for: creating and changing repository rulesets, reading and changing
-repository settings, and switching on private vulnerability reporting. If a plan fails with a 403
+repository settings, and switching on private vulnerability reporting; Secrets for the two
+Actions secrets in `tofu/github/actions_secrets.tf`. If a plan fails with a 403
 on some repository read, the response header `x-accepted-github-permissions` names the permission
 the endpoint wants; add that one, as Read, and record it here. (Not seen yet: no plan has run with such a token.)
 
