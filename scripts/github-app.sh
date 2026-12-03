@@ -150,6 +150,13 @@ cmd_verify() {
     [ ($d | to_entries[] | select($l[.key] != .value) | "\(.key): declared \(.value), live \($l[.key] // "none")"),
       ($l | to_entries[] | select($d[.key] == null) | "\(.key): live \(.value), not declared\(if (.key as $k | $a | index($k)) then " (a decided non-grant)" else "" end)") ] | .[]' -r)
   if [ -n "$drift" ]; then say "DRIFT between $DECLARED and the live App"; printf '  %s\n' "$drift" >&2; exit 1; fi
+  # An installation on "All repositories" would cover this repository and every future one.
+  local selection
+  selection=$(app_api GET /app/installations | jq -r --arg o "$ORG" '.[] | select((.account.login|ascii_downcase)==($o|ascii_downcase)) | .repository_selection')
+  case "$selection" in
+    selected|'') ;;
+    *) say "$SLUG is installed on '$selection' repositories: it has to be 'Only select repositories'"; exit 1 ;;
+  esac
   say "$SLUG: live permissions equal the declaration"
 }
 

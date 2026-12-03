@@ -63,3 +63,16 @@ variable "repos" {
     test-government-lab = { admin_bypass_mode = "always", required_approvals = 1 }
   }
 }
+
+variable "renovate_app_id" {
+  description = "App id of test-government-renovate. Empty until the App exists; scripts/github-tf.sh sets it from the owner's machine."
+  type        = string
+  default     = ""
+}
+
+variable "renovate_app_private_key" {
+  description = "Private key (PEM) of test-government-renovate. Set by scripts/github-tf.sh, never written in a file of this repository."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
