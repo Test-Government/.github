@@ -14,11 +14,11 @@ An empty cell is work not done; "n/a" is work that does not exist for that repos
 | Repository | Rulesets | `devbox run ci` | Calls shared CI | Image published | Helm chart | Dependency updates | Agent file |
 |---|---|---|---|---|---|---|---|
 | `.github` | yes | yes | yes (`ci-self.yml`) | n/a | n/a | | `AGENTS.md` |
-| `mobile-id-mock` | yes | | | | | | |
-| `SID-mock` | yes | | own workflows | Docker Hub | | Dependabot | |
+| `mobile-id-mock` | yes | yes | yes | GHCR | yes | `renovate.json`, nothing runs it yet | `AGENTS.md` |
+| `SID-mock` | yes | | own workflows | GHCR, Docker Hub | yes | Dependabot | |
 | `smart-id-mock` | | | own workflow | | | | `CLAUDE.md` |
 | `ee-eid-test-pki` | yes | yes | yes, beside its own image job | GHCR | yes | | `CLAUDE.md` |
-| `TSL-test-server` | | | | | | | |
+| `TSL-test-server` | | yes | yes, beside its own image job | GHCR | yes | | |
 | `DD4J-test-application` | | | | | | | |
 | `mock-ocsp` | | | | Docker Hub, old | | | |
 
@@ -53,7 +53,8 @@ chart. It is new, so nothing has to be migrated, and a ruleset change is tried o
 For the mocks that need it. Two release models are in use, and a repository has one of them:
 - an owner creates a tag and the tag publishes (`ee-eid-test-pki`, `smart-id-mock`): tags are
   protected;
-- a merge to the default branch publishes and the workflow creates the tag (`SID-mock`):
+- a merge to the default branch publishes and the workflow creates the tag (`SID-mock`,
+  `mobile-id-mock`):
   creating a tag is open (`workflow_creates_tags = true`), existing tags stay immutable, and the
   merged pull request is the release decision.
 
@@ -70,7 +71,8 @@ Before a repository's images or charts are relied on:
 - write the two placeholder sections of `CONTRIBUTING.md`: tests, and releases and versions.
 
 ### 5. Dependency updates on one repository
-Renovate, on one repository first, to learn what installing its App takes. It needs the
+Renovate, on `mobile-id-mock` first, to learn what installing its App takes: the repository has
+its `renovate.json`. It needs the
 Workflows permission to change files under `.github/workflows/`, which agents here do not get:
 decide between granting it to Renovate's App and letting Renovate propose while a person pushes.
 actionlint does not check a bumped SHA-pinned action; `ci-self.yml` runs the bumped job.

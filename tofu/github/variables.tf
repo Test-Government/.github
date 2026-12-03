@@ -44,8 +44,10 @@ variable "repos" {
     # Smart-ID v2 only: no new work, fixed if it breaks for someone (default branch master).
     # Its workflow releases on every merge to master and creates the version tag itself, with the
     # workflow's token: creating a tag is open there, moving and deleting one are not.
-    SID-mock       = { workflow_creates_tags = true }
-    mobile-id-mock = {} # new, created by repos.tf; where a ruleset change is tried first
+    SID-mock = { workflow_creates_tags = true }
+    # Created by repos.tf; where a ruleset change is tried first. Its workflow releases on every
+    # merge to main and creates the version tag itself, as SID-mock's does.
+    mobile-id-mock = { workflow_creates_tags = true }
     # The test PKI. Its ci.yml has two jobs that report on a pull request: `test` (the image,
     # built and run) and the shared gate (caller job / called job). Tags are an owner's: a v* tag
     # publishes a version.
