@@ -26,7 +26,9 @@ through. First-time setup, or recreating it from nothing: [BOOTSTRAP.md](BOOTSTR
 - **Default branch** of every repository: changes arrive by pull request only, no force-push, no
   deletion, optional required checks. Approvals and code-owner review are off by default
   (`required_approvals`, `require_code_owner_review` per repository): with a couple of
-  maintainers, a rule that needs a second person stops the work.
+  maintainers, a rule that needs a second person stops the work. A repository whose merge
+  publishes without a tag (`mobile-id-mock`) requires one approval: nothing but an owner, who
+  bypasses the rule through the pull request, lands a change there alone.
 - **Tags:** only organisation owners create, move or delete them. A tag is what publishes, so a
   release stays a person's decision. The exception is a repository that releases on merge: its
   workflow creates the tag after a merge to the default branch, so creating a tag is open there

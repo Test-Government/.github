@@ -9,7 +9,8 @@ Shown on every repository of the organisation that has no CONTRIBUTING.md of its
 
 - Changes reach the default branch by pull request only, merged by an organisation owner. No
   direct pushes, owners included.
-- Tags are created by owners. A tag is what publishes images and charts.
+- Tags are created by owners, or by the release workflow where a repository releases on merge.
+  What publishes images and charts, a tag or a merge, is in the repository's README.
 - Much of the work is done with AI agents. An agent's commits carry a `Co-Authored-By` trailer,
   its branches and pull requests appear under the person who supervised it, and it cannot merge,
   approve, tag or release: those stay a person's.

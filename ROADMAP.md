@@ -15,7 +15,7 @@ An empty cell is work not done; "n/a" is work that does not exist for that repos
 |---|---|---|---|---|---|---|---|
 | `.github` | yes | yes | yes (`ci-self.yml`) | n/a | n/a | | `AGENTS.md` |
 | `mobile-id-mock` | yes | yes | yes | GHCR | yes | `renovate.json`, nothing runs it yet | `AGENTS.md` |
-| `SID-mock` | yes | | own workflows | GHCR, Docker Hub | yes | Dependabot | |
+| `SID-mock` | yes | yes | yes, beside its own tests | GHCR, Docker Hub | yes | Dependabot | |
 | `smart-id-mock` | | | own workflow | | | | `CLAUDE.md` |
 | `ee-eid-test-pki` | yes | yes | yes, beside its own image job | GHCR | yes | | `CLAUDE.md` |
 | `TSL-test-server` | | yes | yes, beside its own image job | GHCR | yes | | |
@@ -32,31 +32,26 @@ An empty cell is work not done; "n/a" is work that does not exist for that repos
 ## Entries, in order
 
 ### 1. The organisation
-Rulesets are applied on three repositories. The next joins by an entry in `var.repos`, once it
+Rulesets are applied on four repositories. The next joins by an entry in `var.repos`, once it
 has a `ci` to require. Until a repository is listed there, nothing on GitHub keeps a branch push
 off its default branch: whoever pushes to it has to hold that line themselves.
 
 ### 2. Take over what was built outside the organisation
-Work on the mocks was done in the projects that use them and now moves here, each piece by pull
-request in its own repository: the Mobile-ID mock (the whole project, into `mobile-id-mock`); a
-Helm chart for `SID-mock`; a `SID-mock` change (the status poll waits on a timer, certificates
-come from the test PKI); a delegated OCSP responder for `ee-eid-test-pki`. Only the mock's own
-code crosses: nothing of the project it was written in.
+Nothing is left outside: the Mobile-ID mock, the chart and the status-poll change of `SID-mock`
+and the delegated OCSP responder of `ee-eid-test-pki` are on their default branches.
 
 ### 3. The example: `mobile-id-mock`
-Every column of the table filled, in this order: a `devbox.json` with a `ci` script
-(the tools are in `CONTRIBUTING.md`, "Checks"; gitleaks needs an allow-list for the committed
-test keys and certificates); the CI caller from `templates/`; an `AGENTS.md`; then image and
-chart. It is new, so nothing has to be migrated, and a ruleset change is tried on it first.
+Open: its checks as required checks in `var.repos`, and Renovate running (entry 5).
 
 ### 4. Publishing images and charts
-For the mocks that need it. Two release models are in use, and a repository has one of them:
-- an owner creates a tag and the tag publishes (`ee-eid-test-pki`, `smart-id-mock`): tags are
-  protected;
-- a merge to the default branch publishes and the workflow creates the tag (`SID-mock`,
-  `mobile-id-mock`):
+For the mocks that need it. Three release models are in use, and a repository has one of them:
+- an owner creates a tag and the tag publishes (`ee-eid-test-pki`, `smart-id-mock`,
+  `TSL-test-server`). Tags are protected where the repository is in `var.repos`;
+- a merge to the default branch publishes and the workflow creates the tag (`SID-mock`):
   creating a tag is open (`workflow_creates_tags = true`), existing tags stay immutable, and the
-  merged pull request is the release decision.
+  merged pull request is the release decision;
+- a merge to the default branch publishes a version and nothing is tagged (`mobile-id-mock`):
+  tags stay an owner's, and the merge takes an approval (`required_approvals = 1`).
 
 No `latest` tag: an image is published under its version, and whoever consumes it pins one.
 
