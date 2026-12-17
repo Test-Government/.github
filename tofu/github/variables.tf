@@ -37,7 +37,7 @@ variable "repos" {
   # Starting small: a repository not listed here has no ruleset and is untouched. Removing an
   # entry deletes that repository's rulesets. required_checks: fill one in only once its job
   # has reported on a pull request, under the name the run shows.
-  # Not yet under rules: smart-id-mock, TSL-test-server, mock-ocsp, DD4J-test-application,
+  # Not yet under rules: TSL-test-server, mock-ocsp, DD4J-test-application,
   # nordic-testing-days-2024-talk.
   default = {
     # this repository. The check is ci-self.yml's job: caller job / called job.
@@ -56,6 +56,12 @@ variable "repos" {
     # built and run) and the shared gate (caller job / called job). Tags are an owner's: a v* tag
     # publishes a version.
     ee-eid-test-pki = { required_checks = ["test", "gate / ci"] }
+    # Smart-ID v3. One job of its ci.yml reports on a pull request: the shared gate (caller job /
+    # called job), which builds and tests the mock as well. Its `publish` and `chart` jobs are
+    # skipped on a pull request and are not required. Tags are an owner's: a v* tag publishes a
+    # version. A merge to main publishes a `sha-<commit>` build as well, as ee-eid-test-pki's
+    # does, and takes no approval, as there.
+    smart-id-mock = { required_checks = ["gate / ci"] }
     # The lab (repos.tf). It publishes nothing and its owners push to main directly, which is
     # the owners' bypass here and nobody else's: any other identity, an App or an agent's token
     # that came to cover this repository included, needs a pull request and an approval it

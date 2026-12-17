@@ -16,14 +16,12 @@ An empty cell is work not done; "n/a" is work that does not exist for that repos
 | `.github` | yes | yes | yes (`ci-self.yml`) | n/a | n/a | | `AGENTS.md` |
 | `mobile-id-mock` | yes | yes | yes | GHCR | yes | Renovate, once the App is installed | `AGENTS.md` |
 | `SID-mock` | yes | yes | yes, beside its own tests | GHCR, Docker Hub | yes | Dependabot | |
-| `smart-id-mock` | | | own workflow | | | | `CLAUDE.md` |
+| `smart-id-mock` | once applied (`NEXT.md`) | yes | yes, beside its own image job | GHCR | yes | | `AGENTS.md` |
 | `ee-eid-test-pki` | yes | yes | yes, beside its own image job | GHCR | yes | | `CLAUDE.md` |
 | `TSL-test-server` | | yes | yes, beside its own image job | GHCR | yes | | |
 | `DD4J-test-application` | | | | | | | |
 | `mock-ocsp` | | | | Docker Hub, old | | | |
 
-- `smart-id-mock`: `main` holds only the licence and the code is on `develop`. A ruleset follows
-  the default branch, so settle the trunk before the repository goes into `var.repos`.
 - `mock-ocsp` is legacy (`ee-eid-test-pki` has its own OCSP) and its `controllable` branch was
   never merged. Whether it is kept or archived is undecided.
 - `nordic-testing-days-2024-talk` is a talk's material, not a tool, and outside this plan. Its
@@ -32,9 +30,11 @@ An empty cell is work not done; "n/a" is work that does not exist for that repos
 ## Entries, in order
 
 ### 1. The organisation
-Rulesets are applied on four repositories. The next joins by an entry in `var.repos`, once it
-has a `ci` to require. Until a repository is listed there, nothing on GitHub keeps a branch push
-off its default branch: whoever pushes to it has to hold that line themselves.
+Rulesets are applied on five repositories: the four of the table and `test-government-lab`,
+which publishes nothing and is outside this plan. They are declared for `smart-id-mock`
+(`NEXT.md`). The next joins by an entry in `var.repos`, once it has a `ci` to require. Until a
+repository is listed there, nothing on GitHub keeps a branch push off its default branch:
+whoever pushes to it has to hold that line themselves.
 
 ### 2. Take over what was built outside the organisation
 Nothing is left outside: the Mobile-ID mock, the chart and the status-poll change of `SID-mock`
