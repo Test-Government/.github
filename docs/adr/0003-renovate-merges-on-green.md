@@ -23,8 +23,12 @@ included. `mobile-id-mock` does.
 
 - The required checks are the gate, and the only one before the merge. An update that a check
   cannot judge is a hole in the checks and is closed there, not by a reader.
-- The approval comes from a second App, `test-government-reviewer`, as in the homelab
-  (`.github/workflows/renovate-approve.yml`). It approves by identity and branch, not by label:
+- The approval comes from a second App, `test-government-reviewer`, as in the homelab. It is
+  given in this repository's `renovate.yml`, by a job after Renovate, and not by a workflow of
+  the repository the pull request is in: that one would start on `pull_request_target`, which
+  GitHub does not run in a public repository without a policy that allows it. A branch gets a
+  new head only when Renovate builds it, so nothing waits longer for it. It approves by
+  identity and branch, not by label:
   the author is Renovate's App and the branch is `renovate/*`. A ruleset lets only Renovate's
   App and owners write those branches (`tofu/github/renovate_automerge.tf`), because the
   agents' identities can push branches and label pull requests, and the homelab's condition
@@ -52,5 +56,5 @@ included. `mobile-id-mock` does.
   together merge an hour apart, each checked on top of the one before.
 - An update that goes red stays open until a pass or a person takes it up. Nothing reminds
   anyone.
-- The reviewer's key is an Actions secret of each such repository: whoever can push a workflow
-  file there can approve Renovate's pull requests there, and nothing else.
+- The reviewer's key is an Actions secret of this repository, beside Renovate's: whoever can
+  push a workflow file here holds both, and can propose an update and approve it.
