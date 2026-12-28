@@ -45,6 +45,9 @@ included. `mobile-id-mock` does.
   a consumer relies on is found by the pass afterwards, which raises the version then.
 - The approval no longer means that somebody read a change, for Renovate's pull requests.
   It still means that for everybody else's.
+- Updates that are each green can be wrong together. `mobile-id-mock` does not require a
+  branch to be up to date (`checks_up_to_date`), so that several merge in one night; its
+  `main` runs the checks again before it publishes, and a failure there publishes nothing.
 - An update that goes red stays open until a pass or a person takes it up. Nothing reminds
   anyone.
 - The reviewer's key is an Actions secret of each such repository: whoever can push a workflow
