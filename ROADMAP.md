@@ -69,8 +69,14 @@ Renovate, on `mobile-id-mock` first. It runs in this repository (`renovate.yml`)
 organisation's own App `test-government-renovate`, not as a hosted App: the App has the Workflows
 permission, which agents here do not get, so that a bump of a pinned action can be proposed; its
 key is a secret of this repository alone. A repository joins by a `renovate.json` and the App's
-installation on it. Nothing merges by itself: automerge is each repository's own later decision.
-actionlint does not check a bumped SHA-pinned action; `ci-self.yml` runs the bumped job.
+installation on it. actionlint does not check a bumped SHA-pinned action; `ci-self.yml` runs the
+bumped job.
+
+Whether its pull requests merge by themselves is each repository's own decision
+(`docs/adr/0003-renovate-merges-on-green.md`). Where they do, the repository has
+`renovate_automerge` in `tofu/github/variables.tf`, its required checks decide, and the App
+`test-government-reviewer` gives the approval its default branch requires
+(`renovate-approve.yml`). `mobile-id-mock` is the first.
 
 ### 6. Agent instructions in every repository
 A clone of a mock does not contain this repository, so each needs its own short `AGENTS.md`

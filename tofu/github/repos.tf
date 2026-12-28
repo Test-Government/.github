@@ -25,6 +25,9 @@ resource "github_repository" "mobile_id_mock" {
   allow_squash_merge     = true
   allow_rebase_merge     = true
   delete_branch_on_merge = true
+  # GitHub's auto-merge, which Renovate asks for on its pull requests: the merge happens when the
+  # ruleset's approval and required checks are there (renovate_automerge in variables.tf).
+  allow_auto_merge = true
 
   archive_on_destroy = true # a removed block or a destroy archives; it never deletes
 

@@ -33,6 +33,7 @@ variable "repos" {
     protect_tags              = optional(bool, true)  # false: no tag ruleset at all
     admin_bypass_mode         = optional(string)      # "always": owners push to this default branch directly; unset: var.admin_bypass_mode
     workflow_creates_tags     = optional(bool, false) # release on merge: anyone with write may CREATE a tag; moving and deleting stay with owners
+    renovate_automerge        = optional(bool, false) # Renovate's pull requests merge by themselves on green: renovate_automerge.tf says what that creates
   }))
   # Starting small: a repository not listed here has no ruleset and is untouched. Removing an
   # entry deletes that repository's rulesets. required_checks: fill one in only once its job
@@ -50,8 +51,14 @@ variable "repos" {
     # published as a version (image and chart; no tag is made, so tags stay an owner's). The
     # merge is the release, so it takes an approval, which an author cannot give themselves: an
     # App or an agent's token cannot land its own pull request. An owner merges their own through
-    # the owner's bypass (admin_bypass_mode).
-    mobile-id-mock = { required_approvals = 1 }
+    # the owner's bypass (admin_bypass_mode). Renovate's pull requests get their approval from
+    # the reviewer App and merge on green (renovate_automerge.tf); the two checks are the jobs
+    # of its ci.yml and e2e.yml (caller job / called job), and both have reported.
+    mobile-id-mock = {
+      required_approvals = 1
+      required_checks    = ["ci / ci", "e2e / ci"]
+      renovate_automerge = true
+    }
     # The test PKI. Its ci.yml has two jobs that report on a pull request: `test` (the image,
     # built and run) and the shared gate (caller job / called job). Tags are an owner's: a v* tag
     # publishes a version.
@@ -78,6 +85,20 @@ variable "renovate_app_id" {
 
 variable "renovate_app_private_key" {
   description = "Private key (PEM) of test-government-renovate. Set by scripts/github-tf.sh, never written in a file of this repository."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+
+variable "reviewer_app_id" {
+  description = "App id of test-government-reviewer. Empty until the App exists; scripts/github-tf.sh sets it from the owner's machine."
+  type        = string
+  default     = ""
+}
+
+variable "reviewer_app_private_key" {
+  description = "Private key (PEM) of test-government-reviewer. Set by scripts/github-tf.sh, never written in a file of this repository."
   type        = string
   default     = ""
   sensitive   = true

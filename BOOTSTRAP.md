@@ -39,7 +39,16 @@ Everything below runs on your own machine, as an owner of the organisation.
    the key is. Then `devbox run github-tofu plan` shows two Actions secrets of `.github` to
    add (`RENOVATE_APP_ID`, `RENOVATE_APP_PRIVATE_KEY`); apply. In the browser: Actions →
    renovate → Run workflow, "dry run" ticked; read its log.
-9. Optional: `devbox run github-tofu import-repos` imports every repository in `var.repos` that
+9. The reviewer App, `test-government-reviewer`, once a repository has `renovate_automerge`
+   (`tofu/github/variables.tf`): `devbox run github-app test-government-reviewer manifest`,
+   `catch`, one Create click, one Install click ("Only select repositories": the ones with
+   `renovate_automerge`, **not** `.github`), `install-id`, `verify` and `register`. Then
+   `devbox run github-tofu plan` shows, for each such repository, two Actions secrets
+   (`REVIEWER_APP_ID`, `REVIEWER_APP_PRIVATE_KEY`), the ruleset `renovate-branches`, and
+   whatever else changed with it (`allow_auto_merge`, required checks); apply. Proof: Renovate's
+   next pull request there is approved by `test-government-reviewer[bot]` within a minute of
+   being opened, and merges when its checks are green.
+10. Optional: `devbox run github-tofu import-repos` imports every repository in `var.repos` that
    `repos.tf` does not already declare and writes `tofu/github/repos_imported.tf` from its current
    settings, so adopting them changes nothing. Edit the generated file as the notes in
    `scripts/github-tf.sh` say, commit, plan (imports, no change), apply. From then on `.github`
@@ -61,7 +70,8 @@ you belong to.
 4. **Repository access:** All repositories. (Selected repositories also works, but then every new
    repository has to be added to the token as well as to `var.repos`.)
 5. **Repository permissions:** **Administration: Read and write**. Metadata: Read is added by
-   GitHub. **Secrets: Read and write**, for the Renovate App's two Actions secrets of `.github`.
+   GitHub. **Secrets: Read and write**, for the Renovate App's two Actions secrets of `.github` and the
+   reviewer App's two of every repository with `renovate_automerge`.
    Nothing else, and no organisation permission: the rulesets are repository rulesets.
 6. Generate. If the organisation requires approval of fine-grained tokens, the token is pending
    until an owner approves it: Organisation settings → Personal access tokens → Pending requests.
@@ -139,6 +149,8 @@ A file that is there is never overwritten. So after a key was rotated on GitHub 
 here, the new file is the key in use, and `register` is what replaces the wallet's copy; it
 says `REPLACED` when it does.
 
-A plan cannot quietly remove the two Actions secrets: when the state holds them and neither
+A plan cannot quietly remove an App's Actions secrets: when the state holds them and neither
 the cache nor the wallet has the id and key, `devbox run github-tofu plan` stops and says so.
-`RENOVATE_SECRETS_REMOVE=1` is for the day they are meant to go.
+`RENOVATE_SECRETS_REMOVE=1` and `REVIEWER_SECRETS_REMOVE=1` are for the day they are meant to
+go. With Renovate's id gone, the rulesets `renovate-branches` would go too: the same refusal
+stands before that.

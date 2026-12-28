@@ -59,7 +59,8 @@ case "\$1" in
   state) [ ! -f "$state/state-list" ] || cat "$state/state-list" ;;
   plan|apply)
     printf '%s' "\${TF_VAR_renovate_app_id:-}" > "$state/var-id"
-    printf '%s' "\${TF_VAR_renovate_app_private_key:-}" > "$state/var-key" ;;
+    printf '%s' "\${TF_VAR_renovate_app_private_key:-}" > "$state/var-key"
+    printf '%s' "\${TF_VAR_reviewer_app_id:-}" > "$state/var-reviewer-id" ;;
 esac
 EOF
 chmod +x "$bin/kp-shim" "$bin/tofu"
@@ -70,7 +71,7 @@ ok()   { cases=$((cases + 1)); printf 'ok    %s\n' "$1"; }
 bad()  { cases=$((cases + 1)); fails=$((fails + 1)); printf 'FAIL  %s\n' "$1"; [ -z "${2:-}" ] || printf '      %s\n' "$2"; }
 check() { if "$@" >/dev/null 2>&1; then ok "$name"; else bad "$name" "not true: $*"; fi; }
 calls()  { if [ -f "$state/kp.calls" ]; then wc -l < "$state/kp.calls" | tr -d ' '; else echo 0; fi; }
-reset()  { rm -f "$state/kp.calls" "$state/tofu.calls" "$state/var-id" "$state/var-key" "$state/out"; }
+reset()  { rm -f "$state/kp.calls" "$state/tofu.calls" "$state/var-id" "$state/var-key" "$state/var-reviewer-id" "$state/out"; }
 kpx()    { _c=$1; shift; "$real_cli" "$_c" -q --no-password -k "$keyfile" "$@"; }
 sha()    { sha256sum "$1" | cut -d' ' -f1; }
 mode()   { stat -c %a "$1"; }
@@ -165,10 +166,15 @@ reset; name="validate and other subcommands do not look for the id and key"
 rm -rf "$cache"
 if tf validate && [ "$(calls)" = 1 ] && [ ! -e "$cache" ]; then ok "$name"; else bad "$name" "calls $(calls): $(cat "$state/out")"; fi
 
-reset; name="plan, token and passphrase from the environment, the cache there: the wallet is not opened"
+reset; name="plan, token and passphrase from the environment, the cache of both Apps there: the wallet is not opened"
 tf plan >/dev/null 2>&1 || true
+other=$HOME/.config/test-government/test-government-reviewer
+( umask 077; mkdir -p "$other" ); echo 6400002 > "$other/app-id"; new_key "$other/private-key.pem"
 reset
-if GITHUB_TOKEN=stand-in TOFU_STATE_PASSPHRASE=stand-in-passphrase-0123456789 tf plan && [ "$(calls)" = 0 ] && [ "$(cat "$state/var-id")" = 6400001 ]; then ok "$name"; else bad "$name" "calls $(calls): $(cat "$state/out")"; fi
+if GITHUB_TOKEN=stand-in TOFU_STATE_PASSPHRASE=stand-in-passphrase-0123456789 tf plan && [ "$(calls)" = 0 ] && [ "$(cat "$state/var-id")" = 6400001 ] && [ "$(cat "$state/var-reviewer-id")" = 6400002 ]; then ok "$name"; else bad "$name" "calls $(calls): $(cat "$state/out")"; fi
+rm -rf "$other"
+reset; name="the same without the reviewer's cache: one open, to look for it, and the plan runs without it"
+if GITHUB_TOKEN=stand-in TOFU_STATE_PASSPHRASE=stand-in-passphrase-0123456789 tf plan && [ "$(calls)" = 1 ] && said "NOTE: no id and key of the reviewer App" && [ ! -s "$state/var-reviewer-id" ]; then ok "$name"; else bad "$name" "calls $(calls): $(cat "$state/out")"; fi
 
 # --- an export without the attachments' content -----------------------------------------------
 : > "$state/no-binaries"
@@ -204,19 +210,31 @@ new_wallet; rm -rf "$cache"
 printf 'github_actions_secret.renovate_app_id[0]\ngithub_actions_secret.renovate_app_private_key[0]\ngithub_repository_ruleset.tags["x"]\n' > "$state/state-list"
 for sub in plan apply; do
   reset; name="the state holds the secrets, no cache, no entry: $sub is REFUSED before tofu is asked to $sub"
-  if ! tf "$sub" && said "REFUSED: the state holds the Renovate App's two Actions secrets" && ! grep -q "^$sub" "$state/tofu.calls"; then ok "$name"; else bad "$name" "$(cat "$state/out")"; fi
+  if ! tf "$sub" && said "REFUSED: the state holds the Renovate App's Actions secrets" && ! grep -q "^$sub" "$state/tofu.calls"; then ok "$name"; else bad "$name" "$(cat "$state/out")"; fi
 done
 reset; name="the same with RENOVATE_SECRETS_REMOVE=1: the plan runs, without id and key, and says what it removes"
-if RENOVATE_SECRETS_REMOVE=1 tf plan && said "removes the Renovate App's two Actions secrets" && grep -q '^plan' "$state/tofu.calls" && [ ! -s "$state/var-id" ]; then ok "$name"; else bad "$name" "$(cat "$state/out")"; fi
+if RENOVATE_SECRETS_REMOVE=1 tf plan && said "removes the Renovate App's Actions secrets" && grep -q '^plan' "$state/tofu.calls" && [ ! -s "$state/var-id" ]; then ok "$name"; else bad "$name" "$(cat "$state/out")"; fi
 
 printf 'github_repository_ruleset.tags["x"]\n' > "$state/state-list"
 reset; name="the state holds no secret of the App, no cache, no entry: the plan runs and notes it"
-if tf plan && said "NOTE: no id and key of the Renovate App" && grep -q '^plan' "$state/tofu.calls" && [ ! -s "$state/var-id" ]; then ok "$name"; else bad "$name" "$(cat "$state/out")"; fi
+if tf plan && said "NOTE: no id and key of the Renovate App" && said "NOTE: no id and key of the reviewer App" && grep -q '^plan' "$state/tofu.calls" && [ ! -s "$state/var-id" ]; then ok "$name"; else bad "$name" "$(cat "$state/out")"; fi
 
 rm -f "$db"
 reset; name="no wallet at all, token and passphrase from the environment, the state holds the secrets: REFUSED"
 printf 'github_actions_secret.renovate_app_id[0]\n' > "$state/state-list"
 if ! GITHUB_TOKEN=stand-in TOFU_STATE_PASSPHRASE=stand-in-passphrase-0123456789 tf plan && said "no wallet at" && said "REFUSED"; then ok "$name"; else bad "$name" "$(cat "$state/out")"; fi
+
+# --- the reviewer App, whose secrets lie in other repositories ---------------------------------
+new_wallet; slug=test-government-reviewer; entry=$slug-app; cache=$HOME/.config/test-government/$slug
+printf 'github_actions_secret.reviewer_app_id["mobile-id-mock"]\ngithub_actions_secret.reviewer_app_private_key["mobile-id-mock"]\n' > "$state/state-list"
+reset; name="the state holds the reviewer's secrets, no cache, no entry: plan is REFUSED before tofu is asked to plan"
+if ! tf plan && said "REFUSED: the state holds the reviewer App's Actions secrets" && ! grep -q '^plan' "$state/tofu.calls"; then ok "$name"; else bad "$name" "$(cat "$state/out")"; fi
+reset; name="the same with REVIEWER_SECRETS_REMOVE=1: the plan runs and says what it removes"
+if REVIEWER_SECRETS_REMOVE=1 tf plan && said "removes the reviewer App's Actions secrets" && grep -q '^plan' "$state/tofu.calls" && [ ! -s "$state/var-reviewer-id" ]; then ok "$name"; else bad "$name" "$(cat "$state/out")"; fi
+fill_cache
+reset; name="the reviewer's id and key in the cache: the plan is given the id, and the wallet is opened for the Renovate App's alone"
+if tf plan && [ "$(cat "$state/var-reviewer-id")" = 6400001 ] && said "the Renovate App's id and key" && ! said "the reviewer App's id and key"; then ok "$name"; else bad "$name" "$(cat "$state/out")"; fi
+rm -rf "$cache"; rm -f "$state/state-list"
 
 # --- the other App -----------------------------------------------------------------------------
 new_wallet; slug=test-government-agents; entry=$slug-app; cache=$HOME/.config/test-government/$slug

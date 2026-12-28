@@ -50,6 +50,26 @@
         "actions":        "it starts and cancels nothing"
       },
       "bootstrap": { "redirect_port": 8767 }
+    },
+    {
+      "slug": "test-government-reviewer",
+      "purpose": "The identity that approves Renovate's pull requests where a default branch requires an approval and Renovate's updates merge by themselves (renovate_automerge in tofu/github/variables.tf). An author cannot approve their own pull request, so it is not Renovate's App. .github/workflows/renovate-approve.yml, called from the repository the pull request is in, mints a one-hour token for that repository and approves; it reads no code and pushes nothing.",
+      "installs": "selected repositories: the ones with renovate_automerge, never .github",
+      "permissions": {
+        "metadata":      { "level": "read",  "why": "baseline; every App has it" },
+        "contents":      { "level": "write", "why": "so that the approval counts: GitHub counts a review only from an identity that can write to the repository. Nothing is pushed with it (the rulesets keep it off default branches, off tags, and off renovate/*)" },
+        "pull_requests": { "level": "write", "why": "read a pull request's reviews and submit the approval" }
+      },
+      "absent": {
+        "workflows":      "it changes no file; with it the key would be publish rights",
+        "administration": "never: rulesets and repository settings are tofu/github, applied by an owner",
+        "issues":         "it writes no comment and no label",
+        "actions":        "it starts and cancels nothing",
+        "checks":         "whether the checks passed is the ruleset's question at the merge, not the approver's",
+        "packages":       "publishing happens in GitHub Actions with the workflow's own GITHUB_TOKEN",
+        "secrets":        "never"
+      },
+      "bootstrap": { "redirect_port": 8768 }
     }
   ]
 }
