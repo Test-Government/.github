@@ -104,7 +104,7 @@ wallet_read() {
   _wr_for=$1; shift
   kp_ready "$_wr_for" || return 1
   command -v python3 >/dev/null 2>&1 || { echo "$WHO: python3 not found: it picks what is asked for out of the wallet's export" >&2; return 1; }
-  echo "$WHO: opening the admin wallet once, for $_wr_for (a hardware key wants its touch now)" >&2
+  echo "$WHO: opening the admin wallet $GH_ADMIN_KP_DB once, to read $_wr_for (a hardware key wants its touch now)" >&2
   kp export -f xml "$GH_ADMIN_KP_DB" | WHO="$WHO" python3 -I "$ROOT/scripts/admin-wallet-read.py" "$@" \
     || { echo "$WHO: the admin wallet did not open" >&2; return 1; }
 }
@@ -116,12 +116,15 @@ wallet_fetch_unexported() {
   while IFS=$_fu_tab read -r _fu_kind _fu_entry _fu_name _fu_file; do
     [ "$_fu_kind" = unexported ] || continue
     [ ! -f "$_fu_file" ] || continue
-    echo "$WHO: the export does not carry $_fu_entry/$_fu_name: opening the wallet once more for it" >&2
+    echo "$WHO: the export does not carry $_fu_entry/$_fu_name: opening the wallet once more, to read it" >&2
     sleep "${GH_ADMIN_KP_PAUSE:-1}"
     rm -f "$_fu_file.part"
     if ( umask 077; kp attachment-export "$GH_ADMIN_KP_DB" "$_fu_entry" "$_fu_name" "$_fu_file.part" </dev/null ) && [ -s "$_fu_file.part" ]; then
       chmod 600 "$_fu_file.part" && mv "$_fu_file.part" "$_fu_file"
-      echo "$WHO: + $_fu_file (from the wallet entry '$_fu_entry')" >&2
+      case "$_fu_file" in
+        */.wallet-copy.*) ;; # register's copy for the comparison: it says itself what became of it
+        *) echo "$WHO: + $_fu_file (from the wallet entry '$_fu_entry')" >&2 ;;
+      esac
     else
       rm -f "$_fu_file.part"
       echo "$WHO: could not export $_fu_entry/$_fu_name" >&2
@@ -181,6 +184,7 @@ wallet_app_register() {
   rm -f "$_rg_tmp"
 
   if ! printf '%s\n' "$_rg_got" | grep -q '^user'; then
+    echo "$WHO: writing to the wallet: a new entry '$_rg_entry'" >&2
     kp_change add -u "$_rg_id" "$GH_ADMIN_KP_DB" "$_rg_entry" >/dev/null || { echo "$WHO: could not create the wallet entry '$_rg_entry'" >&2; return 1; }
     echo "$WHO: + wallet entry '$_rg_entry' (App id $_rg_id)" >&2
   else
@@ -193,10 +197,12 @@ wallet_app_register() {
     fi
   fi
 
+  echo "$WHO: the wallet's key was compared with the file as a copy in $_rg_dir, and the copy is removed" >&2
   if [ "$_rg_same" = 1 ]; then
     echo "$WHO: = wallet key '$_rg_entry'/private-key.pem: equal to $_rg_dir/private-key.pem, byte for byte" >&2
     return 0
   fi
+  echo "$WHO: writing to the wallet: the key of '$_rg_entry'" >&2
   kp_change attachment-import -f "$GH_ADMIN_KP_DB" "$_rg_entry" private-key.pem "$_rg_dir/private-key.pem" >/dev/null \
     || { echo "$WHO: could not import the key into the wallet entry '$_rg_entry'" >&2; return 1; }
   _rg_got=$(wallet_read "the key just imported, to compare it" --attachment "$_rg_entry" private-key.pem "$_rg_tmp") || { rm -f "$_rg_tmp"; return 1; }
