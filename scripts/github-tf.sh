@@ -9,7 +9,7 @@
 #
 # GITHUB_TOKEN: a fine-grained PAT, resource owner = the organisation, the repositories in
 # var.repos, Repository permissions Administration: read and write (Metadata comes with it) and
-# Secrets: read and write (the Renovate App's two Actions secrets).
+# Secrets: read and write (the Actions secrets of the Renovate App and of the reviewer App).
 # Not `gh auth token`: it lacks the permission, and widening it with classic scopes covers every
 # organisation you belong to.
 #
@@ -48,6 +48,12 @@
 #   - the state holds the two secrets: REFUSED, because the plan would remove them.
 #     RENOVATE_SECRETS_REMOVE=1 lets it through, for the day they are meant to go;
 #   - the state holds none: the two variables stay empty and nothing is planned for them.
+#
+# The reviewer App's id and private key, the same way: Actions secrets of every repository
+# with renovate_automerge (tofu/github/renovate_automerge.tf), wallet entry
+# `test-government-reviewer-app`, and
+#        REVIEWER_CRED_DIR    default ~/.config/test-government/test-government-reviewer
+#        REVIEWER_SECRETS_REMOVE=1   lets a plan through that removes its secrets
 #
 # State is LOCAL, gitignored and ENCRYPTED by tofu (state encryption, AES-GCM): once the Renovate
 # secrets are applied it holds the App's private key, and the clone is where agent sessions
@@ -118,8 +124,8 @@ if [ -z "${GITHUB_TOKEN:-}" ] && [ -n "${GITHUB_TOKEN_CMD:-}" ]; then
   GITHUB_TOKEN=$(sh -c "$GITHUB_TOKEN_CMD")
 fi
 # What this run needs from the admin wallet, in ONE open: the token and the state's passphrase,
-# unless they came another way, and whichever of the Renovate App's two files is missing, for
-# the subcommands that plan or change resources. Nothing needed, nothing opened.
+# unless they came another way, and whichever of the two Apps' files is missing, for the
+# subcommands that plan or change resources. Nothing needed, nothing opened.
 if [ -n "${TOFU_STATE_PASSPHRASE:-}" ] && [ -n "${TOFU_STATE_PASSPHRASE_CMD:-}" ]; then
   echo "github-tf: TOFU_STATE_PASSPHRASE and TOFU_STATE_PASSPHRASE_CMD are both set: keep one" >&2; exit 1
 fi
@@ -129,6 +135,14 @@ fi
 GH_ADMIN_KP_ENTRY="${GH_ADMIN_KP_ENTRY:-github-test-government-admin}"
 GH_ADMIN_KP_STATE_ENTRY="${GH_ADMIN_KP_STATE_ENTRY:-tofu-state-passphrase}"
 RENOVATE_CRED_DIR="${RENOVATE_CRED_DIR:-$HOME/.config/test-government/test-government-renovate}"
+REVIEWER_CRED_DIR="${REVIEWER_CRED_DIR:-$HOME/.config/test-government/test-government-reviewer}"
+# The Apps whose id and key become Actions secrets, by the name their variables and resources
+# carry in tofu/github (renovate_app_id, github_actions_secret.renovate_app_id, ...).
+APPS="renovate reviewer"
+app_slug() { echo "test-government-$1"; }
+app_dir() { case "$1" in renovate) echo "$RENOVATE_CRED_DIR" ;; reviewer) echo "$REVIEWER_CRED_DIR" ;; esac; }
+app_title() { case "$1" in renovate) echo "the Renovate App" ;; reviewer) echo "the reviewer App" ;; esac; }
+app_remove() { case "$1" in renovate) echo "${RENOVATE_SECRETS_REMOVE:-}" ;; reviewer) echo "${REVIEWER_SECRETS_REMOVE:-}" ;; esac; }
 picked_all=""
 # read_needs SUBCOMMAND: in a function, for a list of requests of its own.
 read_needs() {
@@ -138,9 +152,11 @@ read_needs() {
   if [ -z "${TOFU_STATE_PASSPHRASE:-}" ]; then set -- "$@" --password "$GH_ADMIN_KP_STATE_ENTRY"; what="${what:+$what, }the state's passphrase"; fi
   case "$_rn_sub" in
     plan|apply|destroy|refresh|import)
-      if ! wallet_app_cached "$RENOVATE_CRED_DIR"; then
-        set -- "$@" --cache test-government-renovate-app "$RENOVATE_CRED_DIR"; what="${what:+$what, }the Renovate App's id and key"
-      fi ;;
+      for _rn_app in $APPS; do
+        if ! wallet_app_cached "$(app_dir "$_rn_app")"; then
+          set -- "$@" --cache "$(app_slug "$_rn_app")-app" "$(app_dir "$_rn_app")"; what="${what:+$what, }$(app_title "$_rn_app")'s id and key"
+        fi
+      done ;;
   esac
   [ -n "$what" ] || return 0
   if picked_all=$(wallet_read "$what" "$@"); then
@@ -193,28 +209,36 @@ unset TOFU_STATE_PASSPHRASE
 
 tofu -chdir="$DIR" init -input=false >&2
 
-# The Renovate App's id and key, only for the subcommands that plan or change resources. The
+# The two Apps' ids and keys, only for the subcommands that plan or change resources. The
 # wallet was asked for them above; whether their absence matters is read from the state, so
 # after init.
 case "${1:-}" in
   plan|apply|destroy|refresh|import)
-    if ! wallet_app_cached "$RENOVATE_CRED_DIR"; then
-      if tofu -chdir="$DIR" state list 2>/dev/null | grep -q '^github_actions_secret\.renovate_app_'; then
-        if [ "${RENOVATE_SECRETS_REMOVE:-}" = 1 ]; then
-          echo "github-tf: WARN: RENOVATE_SECRETS_REMOVE=1: this $1 removes the Renovate App's two Actions secrets." >&2
+    for a in $APPS; do
+      dir=$(app_dir "$a"); title=$(app_title "$a"); flag=$(printf '%s' "$a" | tr '[:lower:]' '[:upper:]')_SECRETS_REMOVE
+      if ! wallet_app_cached "$dir"; then
+        if tofu -chdir="$DIR" state list 2>/dev/null | grep -q "^github_actions_secret\\.${a}_app_"; then
+          if [ "$(app_remove "$a")" = 1 ]; then
+            echo "github-tf: WARN: $flag=1: this $1 removes $title's Actions secrets." >&2
+          else
+            echo "github-tf: REFUSED: the state holds $title's Actions secrets, and neither $dir nor the wallet has the App's id and key: this $1 would remove the secrets. Put them back (scripts/github-app.sh $(app_slug "$a") register, where the files are), or set $flag=1 to remove them on purpose." >&2
+            exit 1
+          fi
         else
-          echo "github-tf: REFUSED: the state holds the Renovate App's two Actions secrets, and neither $RENOVATE_CRED_DIR nor the wallet has the App's id and key: this $1 would remove the secrets. Put them back (scripts/github-app.sh test-government-renovate register, where the files are), or set RENOVATE_SECRETS_REMOVE=1 to remove them on purpose." >&2
-          exit 1
+          echo "github-tf: NOTE: no id and key of $title, and no secrets of it in the state: nothing is planned for them (BOOTSTRAP.md)." >&2
         fi
-      else
-        echo "github-tf: NOTE: no id and key of the Renovate App, and no secrets of it in the state: nothing is planned for them (BOOTSTRAP.md, step 8)." >&2
       fi
-    fi
-    if wallet_app_cached "$RENOVATE_CRED_DIR"; then
-      TF_VAR_renovate_app_id=$(cat "$RENOVATE_CRED_DIR/app-id")
-      TF_VAR_renovate_app_private_key=$(cat "$RENOVATE_CRED_DIR/private-key.pem")
-      export TF_VAR_renovate_app_id TF_VAR_renovate_app_private_key
-    fi ;;
+      if wallet_app_cached "$dir"; then
+        id=$(cat "$dir/app-id"); key=$(cat "$dir/private-key.pem")
+        case "$a" in
+          renovate) TF_VAR_renovate_app_id=$id; TF_VAR_renovate_app_private_key=$key
+                    export TF_VAR_renovate_app_id TF_VAR_renovate_app_private_key ;;
+          reviewer) TF_VAR_reviewer_app_id=$id; TF_VAR_reviewer_app_private_key=$key
+                    export TF_VAR_reviewer_app_id TF_VAR_reviewer_app_private_key ;;
+        esac
+        unset id key
+      fi
+    done ;;
 esac
 
 # GitHub API call with the admin token. The header goes to curl on stdin, so the token is not on

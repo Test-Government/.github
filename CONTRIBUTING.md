@@ -9,11 +9,16 @@ Shown on every repository of the organisation that has no CONTRIBUTING.md of its
 
 - Changes reach the default branch by pull request only, merged by an organisation owner. No
   direct pushes, owners included.
+- Dependency updates are pull requests of Renovate's. In a repository that says so in its
+  `renovate.json` (`"automerge": true`), GitHub merges them by itself once the required checks
+  are green: nobody reads them first, and where a merge is a release, the update is one.
 - Tags are created by owners, or by the release workflow where a repository releases on merge.
   What publishes images and charts, a tag or a merge, is in the repository's README.
 - Much of the work is done with AI agents. An agent's commits carry a `Co-Authored-By` trailer,
   its branches and pull requests appear under the person who supervised it, and it cannot merge,
-  approve, tag or release: those stay a person's.
+  approve, tag or release: those stay a person's. No branch `renovate/*` is an agent's or a
+  contributor's to push to: where Renovate's updates merge by themselves, a ruleset keeps those
+  branches Renovate's.
 - Changes under `.github/workflows/` are pushed by a person.
 - Licence: MIT unless the repository says otherwise. By contributing you agree to it.
 
