@@ -64,7 +64,7 @@ through. First-time setup, or recreating it from nothing: [BOOTSTRAP.md](BOOTSTR
 | `scripts/admin-wallet.sh`, `scripts/admin-wallet-read.py` | the admin wallet for those two: the token, the state's passphrase, and an App's id and key, of which the directory on disk is only a cache. A run opens the wallet once and takes what it needs from that one export (`scripts/admin-wallet-test.sh` tests it) |
 | `.github/workflows/ci.yml` | the one CI job every repository calls: it runs that repository's `devbox run ci` and nothing else |
 | `.github/workflows/ci-self.yml` | this repository's own CI: calls `ci.yml` from the same checkout, so a change to the shared job or a bump of its pinned actions runs before it merges |
-| `.github/workflows/renovate.yml` | Renovate, daily, as the App `test-government-renovate`, over every repository that App is installed on; each has its own `renovate.json` |
+| `.github/workflows/renovate.yml` | Renovate, every hour, as the App `test-government-renovate`, over every repository that App is installed on; each has its own `renovate.json` |
 | `tofu/github/actions_secrets.tf` | that App's id and key as Actions secrets of this repository |
 | `.github/workflows/renovate-approve.yml` | called from a repository whose Renovate pull requests merge by themselves: the App `test-government-reviewer` approves a pull request of Renovate's, from a branch `renovate/*`, once per head commit |
 | `tofu/github/renovate_automerge.tf` | what such a repository gets: the ruleset that keeps `renovate/*` Renovate's, and the reviewer App's id and key as its Actions secrets |

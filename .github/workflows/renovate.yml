@@ -16,9 +16,12 @@ name: renovate
 
 on:
   schedule:
-    # Daily, 01:23 or 02:23 in Tallinn: inside "before 4am on monday", Renovate's own window for
-    # lock file maintenance, in the time zone the repositories' renovate.json name.
-    - cron: "23 23 * * *"
+    # Every hour. A repository whose updates merge by themselves requires a branch to be up to
+    # date, so each merge puts its other open updates behind, and a run is what rebuilds them:
+    # with one run a night, one update would merge a night. A run that finds nothing to do
+    # takes under a minute. It also falls inside "before 4am on monday", Renovate's own window
+    # for lock file maintenance, in the time zone the repositories' renovate.json name.
+    - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
       dryRun:
