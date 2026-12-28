@@ -43,11 +43,11 @@ Everything below runs on your own machine, as an owner of the organisation.
    (`tofu/github/variables.tf`): `devbox run github-app test-government-reviewer manifest`,
    `catch`, one Create click, one Install click ("Only select repositories": the ones with
    `renovate_automerge`, **not** `.github`), `install-id`, `verify` and `register`. Then
-   `devbox run github-tofu plan` shows, for each such repository, two Actions secrets
-   (`REVIEWER_APP_ID`, `REVIEWER_APP_PRIVATE_KEY`), the ruleset `renovate-branches`, and
-   whatever else changed with it (`allow_auto_merge`, required checks); apply. Proof: Renovate's
-   next pull request there is approved by `test-government-reviewer[bot]` within a minute of
-   being opened, and merges when its checks are green.
+   `devbox run github-tofu plan` shows two Actions secrets of `.github` (`REVIEWER_APP_ID`,
+   `REVIEWER_APP_PRIVATE_KEY`) and, for each such repository, the ruleset `renovate-branches`
+   and whatever else changed with it (`allow_auto_merge`, required checks); apply. Proof: the
+   next run of `renovate.yml` ends with a job `approve` whose summary names the pull requests
+   it approved as `test-government-reviewer[bot]`, and each merges when its checks are green.
 10. Optional: `devbox run github-tofu import-repos` imports every repository in `var.repos` that
    `repos.tf` does not already declare and writes `tofu/github/repos_imported.tf` from its current
    settings, so adopting them changes nothing. Edit the generated file as the notes in
@@ -70,8 +70,8 @@ you belong to.
 4. **Repository access:** All repositories. (Selected repositories also works, but then every new
    repository has to be added to the token as well as to `var.repos`.)
 5. **Repository permissions:** **Administration: Read and write**. Metadata: Read is added by
-   GitHub. **Secrets: Read and write**, for the Renovate App's two Actions secrets of `.github` and the
-   reviewer App's two of every repository with `renovate_automerge`.
+   GitHub. **Secrets: Read and write**, for the two Actions secrets of `.github` that each of the
+   Renovate App and the reviewer App has.
    Nothing else, and no organisation permission: the rulesets are repository rulesets.
 6. Generate. If the organisation requires approval of fine-grained tokens, the token is pending
    until an owner approves it: Organisation settings → Personal access tokens → Pending requests.

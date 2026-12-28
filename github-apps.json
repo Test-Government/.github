@@ -53,7 +53,7 @@
     },
     {
       "slug": "test-government-reviewer",
-      "purpose": "The identity that approves Renovate's pull requests where a default branch requires an approval and Renovate's updates merge by themselves (renovate_automerge in tofu/github/variables.tf). An author cannot approve their own pull request, so it is not Renovate's App. .github/workflows/renovate-approve.yml, called from the repository the pull request is in, mints a one-hour token for that repository and approves; it reads no code and pushes nothing.",
+      "purpose": "The identity that approves Renovate's pull requests where a default branch requires an approval and Renovate's updates merge by themselves (renovate_automerge in tofu/github/variables.tf). An author cannot approve their own pull request, so it is not Renovate's App. The job `approve` of .github/workflows/renovate.yml, after Renovate, mints a one-hour token and approves the open pull requests of Renovate's in every repository this App is installed on; it reads no code and pushes nothing.",
       "installs": "selected repositories: the ones with renovate_automerge, never .github",
       "permissions": {
         "metadata":      { "level": "read",  "why": "baseline; every App has it" },

@@ -66,8 +66,7 @@ through. First-time setup, or recreating it from nothing: [BOOTSTRAP.md](BOOTSTR
 | `.github/workflows/ci-self.yml` | this repository's own CI: calls `ci.yml` from the same checkout, so a change to the shared job or a bump of its pinned actions runs before it merges |
 | `.github/workflows/renovate.yml` | Renovate, every hour, as the App `test-government-renovate`, over every repository that App is installed on; each has its own `renovate.json` |
 | `tofu/github/actions_secrets.tf` | that App's id and key as Actions secrets of this repository |
-| `.github/workflows/renovate-approve.yml` | called from a repository whose Renovate pull requests merge by themselves: the App `test-government-reviewer` approves a pull request of Renovate's, from a branch `renovate/*`, once per head commit |
-| `tofu/github/renovate_automerge.tf` | what such a repository gets: the ruleset that keeps `renovate/*` Renovate's, and the reviewer App's id and key as its Actions secrets |
+| `tofu/github/renovate_automerge.tf` | for a repository whose Renovate pull requests merge by themselves: the ruleset that keeps `renovate/*` Renovate's; and the id and key of the App `test-government-reviewer` as Actions secrets of this repository. The job `approve` of `renovate.yml` approves Renovate's pull requests with them, once per head commit, in every repository that App is installed on |
 | `templates/CODEOWNERS`, `templates/ci-caller.yml` | what each repository starts from |
 
 Not inherited from here, so each repository keeps its own: `LICENSE`, `CODEOWNERS`, and formatter
@@ -104,8 +103,7 @@ devbox run github-tofu apply
 - **Renovate's pull requests merge by themselves on another repository:** its required checks
   have reported and are in `required_checks`; `renovate_automerge = true` in `var.repos` and
   `allow_auto_merge = true` on the repository's resource; the App `test-government-reviewer`
-  installed on it; apply. Then, in the repository, the caller that the head of
-  `.github/workflows/renovate-approve.yml` shows, and `"automerge": true` in its
+  installed on it; apply. Then, in the repository, `"automerge": true` in its
   `renovate.json`. In that order: auto-merge without a required check merges a pull request
   the moment it is opened.
 - **A token for an agent:** `scripts/github-app.sh test-government-agents token <repo>…` prints a

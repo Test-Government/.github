@@ -224,9 +224,9 @@ reset; name="no wallet at all, token and passphrase from the environment, the st
 printf 'github_actions_secret.renovate_app_id[0]\n' > "$state/state-list"
 if ! GITHUB_TOKEN=stand-in TOFU_STATE_PASSPHRASE=stand-in-passphrase-0123456789 tf plan && said "no wallet at" && said "REFUSED"; then ok "$name"; else bad "$name" "$(cat "$state/out")"; fi
 
-# --- the reviewer App, whose secrets lie in other repositories ---------------------------------
+# --- the reviewer App --------------------------------------------------------------------------
 new_wallet; slug=test-government-reviewer; entry=$slug-app; cache=$HOME/.config/test-government/$slug
-printf 'github_actions_secret.reviewer_app_id["mobile-id-mock"]\ngithub_actions_secret.reviewer_app_private_key["mobile-id-mock"]\n' > "$state/state-list"
+printf 'github_actions_secret.reviewer_app_id[0]\ngithub_actions_secret.reviewer_app_private_key[0]\n' > "$state/state-list"
 reset; name="the state holds the reviewer's secrets, no cache, no entry: plan is REFUSED before tofu is asked to plan"
 if ! tf plan && said "REFUSED: the state holds the reviewer App's Actions secrets" && ! grep -q '^plan' "$state/tofu.calls"; then ok "$name"; else bad "$name" "$(cat "$state/out")"; fi
 reset; name="the same with REVIEWER_SECRETS_REMOVE=1: the plan runs and says what it removes"

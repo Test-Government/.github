@@ -49,8 +49,8 @@
 #     RENOVATE_SECRETS_REMOVE=1 lets it through, for the day they are meant to go;
 #   - the state holds none: the two variables stay empty and nothing is planned for them.
 #
-# The reviewer App's id and private key, the same way: Actions secrets of every repository
-# with renovate_automerge (tofu/github/renovate_automerge.tf), wallet entry
+# The reviewer App's id and private key, the same way: Actions secrets of this repository once
+# a repository has renovate_automerge (tofu/github/renovate_automerge.tf), wallet entry
 # `test-government-reviewer-app`, and
 #        REVIEWER_CRED_DIR    default ~/.config/test-government/test-government-reviewer
 #        REVIEWER_SECRETS_REMOVE=1   lets a plan through that removes its secrets

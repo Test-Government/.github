@@ -75,8 +75,8 @@ bumped job.
 Whether its pull requests merge by themselves is each repository's own decision
 (`docs/adr/0003-renovate-merges-on-green.md`). Where they do, the repository has
 `renovate_automerge` in `tofu/github/variables.tf`, its required checks decide, and the App
-`test-government-reviewer` gives the approval its default branch requires
-(`renovate-approve.yml`). `mobile-id-mock` is the first.
+`test-government-reviewer` gives the approval its default branch requires (the job `approve`
+of `renovate.yml`). `mobile-id-mock` is the first.
 
 ### 6. Agent instructions in every repository
 A clone of a mock does not contain this repository, so each needs its own short `AGENTS.md`
