@@ -79,6 +79,7 @@ Everything runs on an owner's own machine, never in an agent session.
 devbox run ci                       # the gate: validate, shellcheck, actionlint, follow-ups-lint, the wallet tests, gitleaks; no token needed
 devbox run validate                 # tofu init, validate and fmt check only
 devbox run github-tofu plan         # opens the admin wallet, once
+devbox run github-app <slug> check  # scripts/github-app.sh with jq, python3 and keepassxc-cli from devbox.json
 devbox run github-tofu apply
 ```
 

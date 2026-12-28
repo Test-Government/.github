@@ -21,7 +21,9 @@
 #
 # Runs on a maintainer's machine, never in an agent session: the private key is the root of
 # everything the App can do. Needs bash, jq, curl, openssl, and for catch, register and
-# rebuild python3; keepassxc-cli for register and rebuild.
+# rebuild python3; keepassxc-cli for register and rebuild. `devbox run github-app <slug> …` is
+# this script with jq, python3 and keepassxc-cli from devbox.json; bash, curl and openssl are
+# the machine's either way.
 #
 #   ORG       default Test-Government
 #   CRED_DIR  default ~/.config/test-government/<slug>  (app-id, private-key.pem, slug, installation-id)

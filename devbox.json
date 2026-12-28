@@ -3,6 +3,7 @@
     "opentofu":   "latest",
     "jq":         "latest",
     "keepassxc":  "latest",
+    "python":     "3.15",
     "gitleaks":   "latest",
     "shellcheck": "latest",
     "actionlint": "latest"
@@ -10,6 +11,7 @@
   "shell": {
     "scripts": {
       "github-tofu": ["sh scripts/github-tf.sh \"$@\""],
+      "github-app": ["bash scripts/github-app.sh \"$@\""],
       "follow-ups-lint": ["sh scripts/follow-ups-lint.sh"],
       "ci": [
         "devbox run validate",
