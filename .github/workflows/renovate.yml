@@ -79,5 +79,11 @@ jobs:
           # is the one on the repository's default branch, which a person merged, and Renovate
           # gives the command none of this job's environment.
           RENOVATE_ALLOWED_UNSAFE_EXECUTIONS: gradleWrapper
+          # The commands a repository's renovate.json may have run on Renovate's branch
+          # (postUpgradeTasks), each a whole command line. One: mobile-id-mock's script that
+          # writes the checksum of a new devbox CLI beside its version in the workflows. Like
+          # the wrapper it is the script of the default branch, which a person merged; a
+          # repository without a file of that name has nothing run.
+          RENOVATE_ALLOWED_COMMANDS: '["^sh scripts/devbox-cli\\.sh write$"]'
           LOG_LEVEL: ${{ inputs.logLevel || 'info' }}
           RENOVATE_DRY_RUN: ${{ inputs.dryRun && 'full' || '' }}
