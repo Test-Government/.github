@@ -45,9 +45,11 @@ included. `mobile-id-mock` does.
   a consumer relies on is found by the pass afterwards, which raises the version then.
 - The approval no longer means that somebody read a change, for Renovate's pull requests.
   It still means that for everybody else's.
-- Updates that are each green can be wrong together. `mobile-id-mock` does not require a
-  branch to be up to date (`checks_up_to_date`), so that several merge in one night; its
-  `main` runs the checks again before it publishes, and a failure there publishes nothing.
+- A branch has to be up to date before it merges, as for every pull request: two updates that
+  are each green can be wrong together, and that would show on the default branch, where
+  nobody is there to repair it. So each merge puts the other open updates behind, and Renovate
+  rebuilds them on its next run. `renovate.yml` runs every hour for that: updates opened
+  together merge an hour apart, each checked on top of the one before.
 - An update that goes red stays open until a pass or a person takes it up. Nothing reminds
   anyone.
 - The reviewer's key is an Actions secret of each such repository: whoever can push a workflow

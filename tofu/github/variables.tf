@@ -28,7 +28,6 @@ variable "repos" {
   description = "Repositories under the rulesets. required_checks: only job names that report on pull_request; a check that never reports leaves every PR unmergeable."
   type = map(object({
     required_checks           = optional(list(string), [])
-    checks_up_to_date         = optional(bool, true)  # the required checks must have run on a branch that has the default branch in it
     required_approvals        = optional(number, 0)   # a maintainer merges their own PR; raise it when a second reviewer exists
     require_code_owner_review = optional(bool, false) # with it on, an owner's own PR needs another owner
     protect_tags              = optional(bool, true)  # false: no tag ruleset at all
@@ -59,12 +58,6 @@ variable "repos" {
       required_approvals = 1
       required_checks    = ["ci / ci", "e2e / ci"]
       renovate_automerge = true
-      # A pull request that is green merges, also when main has moved since its checks ran.
-      # With "up to date" required, every merge would put the other open updates behind, each
-      # waiting for Renovate's next run to rebuild it: one merge a night. What it would have
-      # proved, that the updates work together, is proved on main instead: publish.yml runs
-      # ci and e2e again there, and publishes nothing when they fail.
-      checks_up_to_date = false
     }
     # The test PKI. Its ci.yml has two jobs that report on a pull request: `test` (the image,
     # built and run) and the shared gate (caller job / called job). Tags are an owner's: a v* tag

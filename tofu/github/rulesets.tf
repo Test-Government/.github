@@ -55,7 +55,7 @@ resource "github_repository_ruleset" "default_branch" {
     dynamic "required_status_checks" {
       for_each = length(each.value.required_checks) > 0 ? [1] : []
       content {
-        strict_required_status_checks_policy = each.value.checks_up_to_date # true: the branch must be up to date before merge
+        strict_required_status_checks_policy = true # the branch must be up to date before merge
         do_not_enforce_on_create             = true
 
         dynamic "required_check" {
