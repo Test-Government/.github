@@ -90,3 +90,102 @@ jobs:
           RENOVATE_ALLOWED_COMMANDS: '["^sh scripts/devbox-cli\\.sh write$"]'
           LOG_LEVEL: ${{ inputs.logLevel || 'info' }}
           RENOVATE_DRY_RUN: ${{ inputs.dryRun && 'full' || '' }}
+
+  # The approval of Renovate's pull requests, where a default branch requires one and Renovate's
+  # updates are meant to merge by themselves (renovate_automerge in tofu/github/variables.tf).
+  # The App `test-government-reviewer` gives it: an author cannot approve their own pull
+  # request, so it is a second identity, and its approval satisfies the rule, it does not bypass
+  # it. The required checks decide whether an update is good; GitHub's auto-merge, which
+  # Renovate asks for, merges once both are there.
+  #
+  # Here, after Renovate, and not in a workflow of the repository the pull request is in: that
+  # one would have to start on pull_request_target, which GitHub does not run in a public
+  # repository unless a policy of the repository allows it. Nothing is lost by it: a branch gets
+  # a new head only when Renovate builds or rebuilds it, which is the job before this one.
+  #
+  # What is approved, in every repository the reviewer App is installed on: an open pull
+  # request whose author is Renovate's App, from a branch renovate/* of the repository itself,
+  # once per head commit (the ruleset dismisses an approval when the branch is pushed to), and
+  # only where a ruleset restricts who updates renovate/*. Without that ruleset anything that can
+  # push a branch could put a commit on a pull request of Renovate's and have it approved.
+  # Labels decide nothing: whoever can write a pull request can label it.
+  #
+  # It reads no code and checks nothing out. What it cannot read it does not approve, and it
+  # says so; the next run asks again.
+  approve:
+    needs: renovate
+    if: ${{ !cancelled() && !inputs.dryRun && github.repository == 'Test-Government/.github' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: are the reviewer's secrets there
+        id: configured
+        env:
+          APP_ID: ${{ secrets.REVIEWER_APP_ID }}
+        run: |
+          if [ -n "$APP_ID" ]; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No REVIEWER_APP_ID: the reviewer App is not set up (BOOTSTRAP.md). Nothing was approved." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # No `repositories`: the token covers every repository the reviewer App is installed on,
+      # and those are the ones whose pull requests it approves.
+      - name: mint the reviewer's token
+        id: app
+        if: steps.configured.outputs.yes == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.REVIEWER_APP_ID }}
+          private-key: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
+          owner: Test-Government
+
+      - name: approve Renovate's pull requests
+        if: steps.configured.outputs.yes == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          AUTHOR: "test-government-renovate[bot]"
+        run: |
+          say() { echo "$*" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          if ! repos=$(gh api --paginate installation/repositories --jq '.repositories[].full_name'); then
+            say "The repositories the reviewer App is installed on could not be listed: nothing approved."
+            exit 0
+          fi
+          for repo in $repos; do
+            # The rules of a branch renovate/* that does not exist are those of one that does.
+            if ! rules=$(gh api "repos/$repo/rules/branches/renovate%2Fany" --jq '[.[].type] | join(" ")'); then
+              say "$repo: its rules could not be read: nothing approved."
+              continue
+            fi
+            case " $rules " in
+              *" update "*) ;;
+              *) say "$repo: no ruleset restricts who updates renovate/*: nothing approved (renovate_automerge in tofu/github)."; continue ;;
+            esac
+            if ! prs=$(gh api --paginate "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | select(.user.login == env.AUTHOR and (.head.ref | startswith("renovate/")) and .head.repo.full_name == .base.repo.full_name) | "\(.number) \(.head.sha)"'); then
+              say "$repo: its pull requests could not be listed: nothing approved."
+              continue
+            fi
+            [ -n "$prs" ] || { echo "$repo: no open pull request of Renovate's"; continue; }
+            while read -r pr sha; do
+              # Two steps, not a pipe: in a pipe the status would be awk's, and reviews that
+              # could not be read would count as "none".
+              if ! counts=$(gh api --paginate "repos/$repo/pulls/$pr/reviews?per_page=100" --jq "[.[] | select(.state == \"APPROVED\" and .commit_id == \"$sha\")] | length"); then
+                say "$repo#$pr: its reviews could not be read: not approved."
+                continue
+              fi
+              if [ "$(printf '%s\n' "$counts" | awk '{ s += $1 } END { print s + 0 }')" -gt 0 ]; then
+                echo "$repo#$pr: approved at $sha already"
+                continue
+              fi
+              # commit_id: the approval is of the commit that was listed, whatever the head is by now.
+              if gh api -X POST "repos/$repo/pulls/$pr/reviews" -f event=APPROVE -f commit_id="$sha" \
+                   -f body="Approved without a reader: a dependency update of Renovate's. The required checks decide whether it merges." > /dev/null; then
+                say "$repo#$pr: approved at $sha"
+              else
+                say "$repo#$pr: the approval failed; the next run tries again."
+              fi
+            done <<EOT
+          $prs
+          EOT
+          done
+
