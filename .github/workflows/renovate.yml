@@ -108,7 +108,9 @@ jobs:
   # once per head commit (the ruleset dismisses an approval when the branch is pushed to), and
   # only where a ruleset restricts who updates renovate/*. Without that ruleset anything that can
   # push a branch could put a commit on a pull request of Renovate's and have it approved.
-  # Labels decide nothing: whoever can write a pull request can label it.
+  # Labels decide nothing: whoever can write a pull request can label it. A draft is left alone.
+  # teststuffstash/homelab came the same way (its agents/automerge-stamp.sh, in its cluster):
+  # one place for every repository, the author and not the labels.
   #
   # It reads no code and checks nothing out. What it cannot read it does not approve, and it
   # says so; the next run asks again.
@@ -161,7 +163,7 @@ jobs:
               *" update "*) ;;
               *) say "$repo: no ruleset restricts who updates renovate/*: nothing approved (renovate_automerge in tofu/github)."; continue ;;
             esac
-            if ! prs=$(gh api --paginate "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | select(.user.login == env.AUTHOR and (.head.ref | startswith("renovate/")) and .head.repo.full_name == .base.repo.full_name) | "\(.number) \(.head.sha)"'); then
+            if ! prs=$(gh api --paginate "repos/$repo/pulls?state=open&per_page=100" --jq '.[] | select((.draft | not) and .user.login == env.AUTHOR and (.head.ref | startswith("renovate/")) and .head.repo.full_name == .base.repo.full_name) | "\(.number) \(.head.sha)"'); then
               say "$repo: its pull requests could not be listed: nothing approved."
               continue
             fi
