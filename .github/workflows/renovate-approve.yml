@@ -1,0 +1,122 @@
+# The approval of a pull request of Renovate's, for a repository whose default branch requires
+# one and whose Renovate pull requests are meant to merge by themselves (renovate_automerge in
+# tofu/github/variables.tf). The organisation's App `test-government-reviewer` gives it: an
+# author cannot approve their own pull request, so it is a second identity, and its approval
+# satisfies the rule, it does not bypass it. The checks the ruleset requires are what decides
+# whether the update is good; GitHub's auto-merge, which Renovate asks for, merges once both
+# are there.
+#
+# A repository carries only the caller, .github/workflows/renovate-approve.yml:
+#
+#   name: renovate-approve
+#   on:
+#     pull_request_target:
+#       types: [opened, reopened, synchronize]
+#   permissions: {}
+#   jobs:
+#     approve:
+#       uses: Test-Government/.github/.github/workflows/renovate-approve.yml@main
+#       secrets:
+#         REVIEWER_APP_ID: ${{ secrets.REVIEWER_APP_ID }}
+#         REVIEWER_APP_PRIVATE_KEY: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
+#
+# pull_request_target, because a pull request's own workflow run has no secrets worth having
+# and must not: this one runs the default branch's file, checks out nothing and runs nothing of
+# the pull request. In a called workflow `github` is the caller's event, so the pull request
+# approved is the caller's.
+#
+# What is approved: a pull request whose author is Renovate's App, from a branch renovate/* of
+# the repository itself. Labels decide nothing here: whoever can write a pull request can label
+# it. That the branch holds only what Renovate pushed is the ruleset `renovate-branches`
+# (tofu/github/renovate_automerge.tf), which lets nobody else write there; a repository without
+# that ruleset must not call this.
+#
+# Never red: a failed job here would be a failed check on every dependency update. Without the
+# secrets, or when GitHub cannot be asked, it says so and the pull request waits for a person
+# or for its next push.
+name: renovate-approve
+
+on:
+  workflow_call:
+    inputs:
+      author:
+        description: "the login Renovate's App acts under"
+        type: string
+        default: "test-government-renovate[bot]"
+    secrets:
+      REVIEWER_APP_ID:
+        required: false
+      REVIEWER_APP_PRIVATE_KEY:
+        required: false
+
+permissions: {} # the reviewer App's token, not GITHUB_TOKEN
+
+jobs:
+  approve:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.user.login == inputs.author &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'renovate/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One at a time for a pull request: every run reads the reviews first, and the last one
+    # started is the one that sees the newest head.
+    concurrency:
+      group: renovate-approve-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - name: are the reviewer's secrets there
+        id: configured
+        env:
+          APP_ID: ${{ secrets.REVIEWER_APP_ID }}
+        run: |
+          if [ -n "$APP_ID" ]; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No REVIEWER_APP_ID in this repository: nothing approved, the pull request waits for a person." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: mint the reviewer's token, for this repository alone
+        id: app
+        if: steps.configured.outputs.yes == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.REVIEWER_APP_ID }}
+          private-key: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+
+      # Once per head commit. The ruleset dismisses an approval when the branch is pushed to,
+      # so "approved at this commit" is "nothing to do", and after Renovate rebuilt the branch
+      # there is none. When the reviews cannot be read, nothing is approved: the next push asks
+      # again.
+      - name: approve, unless this commit is approved already
+        if: steps.configured.outputs.yes == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Two steps, not a pipe: in a pipe the status would be awk's, and reviews that could
+          # not be read would count as "none".
+          if ! counts=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews?per_page=100" \
+                --jq "[.[] | select(.state == \"APPROVED\" and .commit_id == \"$SHA\")] | length"); then
+            echo "::warning::the reviews of #$PR could not be read: nothing approved"
+            exit 0
+          fi
+          n=$(printf '%s\n' "$counts" | awk '{ s += $1 } END { print s + 0 }')
+          if [ "$n" -gt 0 ]; then
+            echo "#$PR is approved at $SHA already"
+            exit 0
+          fi
+          # commit_id: the approval is of the commit this run was started for. Should the branch
+          # have moved since, it is an approval of a commit that is no longer the head, and the
+          # run of that push gives its own.
+          if gh api -X POST "repos/$REPO/pulls/$PR/reviews" -f event=APPROVE -f commit_id="$SHA" \
+               -f body="Approved without a reader: a dependency update of Renovate's. The required checks decide whether it merges." > /dev/null; then
+            echo "approved #$PR at $SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::approving #$PR failed: it waits for its next push or for a person"
+          fi
