@@ -29,16 +29,16 @@ Everything below runs on your own machine, as an owner of the organisation.
    use a maintainer's own repository-scoped tokens, held outside the session. When the day
    comes: `scripts/github-app.sh test-government-agents manifest`, then `catch`, one Create
    click, one Install click ("Only select repositories": the mock repositories, **not**
-   `.github`), then `install-id` and `verify`. Move the private key into a wallet.
+   `.github`), then `install-id`, `verify` and `register`, as for Renovate's App below.
 8. Renovate's App, `test-government-renovate`. First the state passphrase ("The state
    passphrase" below) and **Secrets** on the admin token. Then `scripts/github-app.sh
    test-government-renovate manifest`, `catch`, one Create click, one Install click ("Only
-   select repositories": the ones that have a `renovate.json`, **not** `.github`), `install-id`
-   and `verify`. Then `devbox run github-tofu plan` shows two Actions secrets of `.github` to
-   add (`RENOVATE_APP_ID`, `RENOVATE_APP_PRIVATE_KEY`, read from where `catch` saved them);
-   apply. In the browser: Actions → renovate → Run workflow, "dry run" ticked; read its log.
-   Keep the key in a wallet too. The files `catch` saved stay where they are: the wrapper reads
-   them at every apply, and without them the plan removes the two secrets.
+   select repositories": the ones that have a `renovate.json`, **not** `.github`), `install-id`,
+   `verify` and `register`. `register` copies the App's id and key into the admin wallet
+   ("The App's key" below): until it has run, the directory `catch` wrote is the only place
+   the key is. Then `devbox run github-tofu plan` shows two Actions secrets of `.github` to
+   add (`RENOVATE_APP_ID`, `RENOVATE_APP_PRIVATE_KEY`); apply. In the browser: Actions →
+   renovate → Run workflow, "dry run" ticked; read its log.
 9. Optional: `devbox run github-tofu import-repos` imports every repository in `var.repos` that
    `repos.tf` does not already declare and writes `tofu/github/repos_imported.tf` from its current
    settings, so adopting them changes nothing. Edit the generated file as the notes in
@@ -113,3 +113,31 @@ nothing that `adopt` and one apply do not bring back.
 
 Derived from the GitHub governance of `teststuffstash/homelab` and relicensed here, by its
 copyright holder, from AGPL-3.0 to MIT (`LICENSE`), like the organisation's other repositories.
+
+## The App's key
+
+The admin wallet is the one store of an App's id and private key: an entry `<slug>-app`, whose
+user name is the App id and whose attachment `private-key.pem` is the key
+(`scripts/admin-wallet.sh`). `scripts/github-app.sh <slug> register` puts them there from the
+directory `catch` wrote, compares what the wallet gives back with the file, and can be run
+again: what is equal is left alone. With a hardware key it is one touch when nothing changes
+and four for a new entry with a new key; it says before each why it opens the wallet, waits a
+second after each change, and asks a key that answers "Resource busy" again.
+
+That directory, `~/.config/test-government/<slug>/`, is a cache from then on. Delete it when
+you like. Whatever needs the files writes the missing ones from the wallet first:
+`devbox run github-tofu plan` and `apply`, in the one open of the wallet that also reads the
+token and the passphrase, and `install-id`, `verify` and `token` of `scripts/github-app.sh`,
+with one open of their own. To have them back without doing anything else:
+
+```sh
+scripts/github-app.sh test-government-renovate rebuild
+```
+
+A file that is there is never overwritten. So after a key was rotated on GitHub and saved
+here, the new file is the key in use, and `register` is what replaces the wallet's copy; it
+says `REPLACED` when it does.
+
+A plan cannot quietly remove the two Actions secrets: when the state holds them and neither
+the cache nor the wallet has the id and key, `devbox run github-tofu plan` stops and says so.
+`RENOVATE_SECRETS_REMOVE=1` is for the day they are meant to go.

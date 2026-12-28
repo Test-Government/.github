@@ -16,6 +16,7 @@
         "shellcheck scripts/*.sh .claude/hooks/*.sh",
         "actionlint .github/workflows/*.yml templates/ci-caller.yml",
         "sh scripts/follow-ups-lint.sh",
+        "sh scripts/admin-wallet-test.sh",
         "gitleaks git --redact --no-banner ."
       ],
       "validate": [

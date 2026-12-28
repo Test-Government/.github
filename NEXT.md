@@ -5,8 +5,8 @@ The next steps, in order. At most 40 lines. Delete a line when it is done.
 ## Needs an organisation owner
 
 1. Renovate (`BOOTSTRAP.md`, step 8), after this has merged: the state passphrase and
-   **Secrets: Read and write** on the admin token; create the App `test-government-renovate`
-   and install it on `mobile-id-mock` only; apply (2 to add); start `renovate.yml` as a dry run
+   **Secrets: Read and write** on the admin token; create the App `test-government-renovate`,
+   install it on `mobile-id-mock` only and `register` it in the admin wallet; apply (2 to add); start `renovate.yml` as a dry run
    in the browser and read the log.
 2. Add `smart-id-mock` to the tokens agent sessions work with: its rulesets are applied.
 
