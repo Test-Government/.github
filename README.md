@@ -60,7 +60,8 @@ through. First-time setup, or recreating it from nothing: [BOOTSTRAP.md](BOOTSTR
 | `tofu/github/` | the rulesets (`rulesets.tf`), the repositories tofu creates (`repos.tf`), and the settings of the older ones once `repos_imported.tf` exists |
 | `github-apps.json` | the App's declared permissions, each with its reason, and the decided non-grants |
 | `scripts/github-tf.sh` | runs tofu with the admin token from its wallet (`devbox run github-tofu`) |
-| `scripts/github-app.sh` | creates, verifies and mints tokens for the App |
+| `scripts/github-app.sh` | creates and verifies an App, keeps its id and key in the admin wallet (`register`, `rebuild`), and mints its tokens |
+| `scripts/admin-wallet.sh`, `scripts/admin-wallet-read.py` | the admin wallet for those two: the token, the state's passphrase, and an App's id and key, of which the directory on disk is only a cache. A run opens the wallet once and takes what it needs from that one export (`scripts/admin-wallet-test.sh` tests it) |
 | `.github/workflows/ci.yml` | the one CI job every repository calls: it runs that repository's `devbox run ci` and nothing else |
 | `.github/workflows/ci-self.yml` | this repository's own CI: calls `ci.yml` from the same checkout, so a change to the shared job or a bump of its pinned actions runs before it merges |
 | `.github/workflows/renovate.yml` | Renovate, daily, as the App `test-government-renovate`, over every repository that App is installed on; each has its own `renovate.json` |
@@ -75,9 +76,10 @@ and editor configuration. There is no style guide; `CONTRIBUTING.md` lists the c
 Everything runs on an owner's own machine, never in an agent session.
 
 ```sh
-devbox run ci                       # the gate: validate, shellcheck, actionlint, follow-ups-lint, gitleaks; no token needed
+devbox run ci                       # the gate: validate, shellcheck, actionlint, follow-ups-lint, the wallet tests, gitleaks; no token needed
 devbox run validate                 # tofu init, validate and fmt check only
-devbox run github-tofu plan         # opens the admin wallet
+devbox run github-tofu plan         # opens the admin wallet, once
+devbox run github-app <slug> check  # scripts/github-app.sh with jq, python3 and keepassxc-cli from devbox.json
 devbox run github-tofu apply
 ```
 
@@ -101,7 +103,8 @@ devbox run github-tofu apply
   one-hour token for those repositories alone.
 - **A fresh clone:** state is local, gitignored and encrypted with a passphrase from the admin
   wallet. `devbox run github-tofu adopt` rebuilds rulesets and repositories from GitHub; the
-  two Actions secrets are put again by the next apply. There is no lock: one applier at a time.
+  two Actions secrets are put again by the next apply, with the App's id and key from the same
+  wallet (`BOOTSTRAP.md`, "The App's key"). There is no lock: one applier at a time.
 - **Rollback:** `devbox run github-tofu apply -var enforcement=disabled` turns the rulesets off.
   There is no dry run: `evaluate` enforcement is Enterprise-only.
 - **Your bypass:** `gh api repos/Test-Government/<repo>/rules/branches/<default branch>` returns

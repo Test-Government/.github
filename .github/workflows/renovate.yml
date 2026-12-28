@@ -73,5 +73,11 @@ jobs:
           RENOVATE_AUTODISCOVER: "true"
           RENOVATE_ONBOARDING: "false"
           RENOVATE_REQUIRE_CONFIG: required
+          # The one command Renovate may run from a repository: its Gradle wrapper, to write the
+          # checksum, jar and scripts of a new Gradle beside the new URL. Without it such a pull
+          # request changes the URL alone and every build of it fails the checksum. The wrapper
+          # is the one on the repository's default branch, which a person merged, and Renovate
+          # gives the command none of this job's environment.
+          RENOVATE_ALLOWED_UNSAFE_EXECUTIONS: gradleWrapper
           LOG_LEVEL: ${{ inputs.logLevel || 'info' }}
           RENOVATE_DRY_RUN: ${{ inputs.dryRun && 'full' || '' }}

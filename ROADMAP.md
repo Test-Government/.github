@@ -14,9 +14,9 @@ An empty cell is work not done; "n/a" is work that does not exist for that repos
 | Repository | Rulesets | `devbox run ci` | Calls shared CI | Image published | Helm chart | Dependency updates | Agent file |
 |---|---|---|---|---|---|---|---|
 | `.github` | yes | yes | yes (`ci-self.yml`) | n/a | n/a | | `AGENTS.md` |
-| `mobile-id-mock` | yes | yes | yes | GHCR | yes | Renovate, once the App is installed | `AGENTS.md` |
+| `mobile-id-mock` | yes | yes | yes | GHCR | yes | Renovate | `AGENTS.md` |
 | `SID-mock` | yes | yes | yes, beside its own tests | GHCR, Docker Hub | yes | Dependabot | |
-| `smart-id-mock` | once applied (`NEXT.md`) | yes | yes, beside its own image job | GHCR | yes | | `AGENTS.md` |
+| `smart-id-mock` | yes | yes | yes, beside its own image job | GHCR | yes | | `AGENTS.md` |
 | `ee-eid-test-pki` | yes | yes | yes, beside its own image job | GHCR | yes | | `CLAUDE.md` |
 | `TSL-test-server` | | yes | yes, beside its own image job | GHCR | yes | | |
 | `DD4J-test-application` | | | | | | | |
@@ -30,9 +30,8 @@ An empty cell is work not done; "n/a" is work that does not exist for that repos
 ## Entries, in order
 
 ### 1. The organisation
-Rulesets are applied on five repositories: the four of the table and `test-government-lab`,
-which publishes nothing and is outside this plan. They are declared for `smart-id-mock`
-(`NEXT.md`). The next joins by an entry in `var.repos`, once it has a `ci` to require. Until a
+Rulesets are applied on six repositories: the five of the table and `test-government-lab`,
+which publishes nothing and is outside this plan. The next joins by an entry in `var.repos`, once it has a `ci` to require. Until a
 repository is listed there, nothing on GitHub keeps a branch push off its default branch:
 whoever pushes to it has to hold that line themselves.
 
@@ -41,7 +40,7 @@ Nothing is left outside: the Mobile-ID mock, the chart and the status-poll chang
 and the delegated OCSP responder of `ee-eid-test-pki` are on their default branches.
 
 ### 3. The example: `mobile-id-mock`
-Open: its checks as required checks in `var.repos`, and Renovate running (entry 5).
+Open: its checks as required checks in `var.repos`.
 
 ### 4. Publishing images and charts
 For the mocks that need it. Three release models are in use, and a repository has one of them:

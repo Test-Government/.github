@@ -3,6 +3,7 @@
     "opentofu":   "latest",
     "jq":         "latest",
     "keepassxc":  "latest",
+    "python":     { "version": "3.15", "disable_plugin": true },
     "gitleaks":   "latest",
     "shellcheck": "latest",
     "actionlint": "latest"
@@ -10,12 +11,14 @@
   "shell": {
     "scripts": {
       "github-tofu": ["sh scripts/github-tf.sh \"$@\""],
+      "github-app": ["bash scripts/github-app.sh \"$@\""],
       "follow-ups-lint": ["sh scripts/follow-ups-lint.sh"],
       "ci": [
         "devbox run validate",
         "shellcheck scripts/*.sh .claude/hooks/*.sh",
         "actionlint .github/workflows/*.yml templates/ci-caller.yml",
         "sh scripts/follow-ups-lint.sh",
+        "sh scripts/admin-wallet-test.sh",
         "gitleaks git --redact --no-banner ."
       ],
       "validate": [

@@ -7,13 +7,23 @@
 #   scripts/github-app.sh <slug> convert <code>        the same, with the code copied by hand
 #   scripts/github-app.sh <slug> install-id            resolve and save the installation id
 #   scripts/github-app.sh <slug> verify                declared permissions against the live App; exit 1 on drift
+#   scripts/github-app.sh <slug> register              copy the app id and the key into the admin wallet; can be run again
+#   scripts/github-app.sh <slug> rebuild               write what CRED_DIR lacks of app id and key, from the admin wallet
 #   scripts/github-app.sh <slug> token [repo ...]      mint an installation token (1 hour) on stdout
 #
 # A new App: manifest → catch (one Create click) → one Install click (select repositories) →
-# install-id → verify. The two clicks are GitHub's; nothing is pasted by hand.
+# install-id → verify → register. The two clicks are GitHub's; nothing is pasted by hand.
+#
+# The admin wallet is the store of the app id and the key (scripts/admin-wallet.sh: entry
+# <slug>-app, where it is and how it opens from github-tf.local). CRED_DIR is a cache: after
+# `register` it can be deleted, and install-id, verify and token write what they miss of it
+# from the wallet, as `rebuild` does. A file that is there is never overwritten.
 #
 # Runs on a maintainer's machine, never in an agent session: the private key is the root of
-# everything the App can do. Needs bash, jq, curl, openssl, python3 (catch only).
+# everything the App can do. Needs bash, jq, curl, openssl, and for catch, register and
+# rebuild python3; keepassxc-cli for register and rebuild. `devbox run github-app <slug> …` is
+# this script with jq, python3 and keepassxc-cli from devbox.json; bash, curl and openssl are
+# the machine's either way.
 #
 #   ORG       default Test-Government
 #   CRED_DIR  default ~/.config/test-government/<slug>  (app-id, private-key.pem, slug, installation-id)
@@ -22,7 +32,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 DECLARED=github-apps.json
-SLUG="${1:?usage: github-app.sh <slug> <check|manifest|catch|convert|install-id|verify|token>}"
+SLUG="${1:?usage: github-app.sh <slug> <check|manifest|catch|convert|install-id|verify|register|rebuild|token>}"
 CMD="${2:-check}"
 shift; shift || true
 ORG="${ORG:-Test-Government}"
@@ -32,6 +42,12 @@ say()  { printf '\n==> %s\n' "$*" >&2; }
 die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "missing tool: $1"; }
 need jq; need curl
+
+# The admin wallet, read only by the commands that need it (wallet_settings before each use).
+ROOT=$PWD
+WHO=github-app
+# shellcheck source=scripts/admin-wallet.sh
+. "$ROOT/scripts/admin-wallet.sh"
 
 app_json=$(jq --arg s "$SLUG" '.apps[] | select(.slug==$s)' "$DECLARED")
 [ -n "$app_json" ] || die "slug '$SLUG' is not declared in $DECLARED"
@@ -47,7 +63,7 @@ cmd_check() {
   Needs the browser, as an owner of $ORG:
     1. Create the App   'manifest', then 'catch' (or 'convert <code>'): one Create click.
     2. Install the App  one Install click; "Only select repositories".
-  Then: 'install-id', 'verify'.
+  Then: 'install-id', 'verify', 'register'.
 EOT
 }
 
@@ -87,10 +103,12 @@ convert_code() {
     jq -r '.slug' <<<"$body" > "$CRED_DIR/slug" )
   say "Saved App id $(cat "$CRED_DIR/app-id") and its private key under $CRED_DIR"
   cat >&2 <<EOT
-  Move the key into your wallet; $CRED_DIR is then only a cache.
   Next, one Install click ("Only select repositories"; not .github):
       https://github.com/organizations/$ORG/settings/apps/$(cat "$CRED_DIR/slug")/installations
   Then:  scripts/github-app.sh $SLUG install-id && scripts/github-app.sh $SLUG verify
+  Last:  scripts/github-app.sh $SLUG register
+         It copies the id and the key into the admin wallet. Until it has run, $CRED_DIR
+         holds the only copy of the key; after it, $CRED_DIR is only a cache.
 EOT
 }
 
@@ -117,12 +135,34 @@ http.server.HTTPServer(("127.0.0.1", int(os.environ["REDIRECT_PORT"])), H).serve
 
 b64url() { openssl base64 -e -A | tr '+/' '-_' | tr -d '='; }
 
+# The app id and the key are in CRED_DIR, from the wallet where they were missing.
+cached_or_rebuilt() {
+  wallet_app_cached "$CRED_DIR" && return 0
+  wallet_settings || exit 1
+  wallet_app_rebuild "$SLUG" "$CRED_DIR" \
+    || die "no app id and key in $CRED_DIR, and the wallet did not supply them. A new App: 'catch' or 'convert'. An App that exists: 'register' on the machine that has the files."
+}
+
+cmd_register() {
+  wallet_settings || exit 1
+  say "Registering $SLUG in the admin wallet, from $CRED_DIR"
+  wallet_app_register "$SLUG" "$CRED_DIR" || die "register did not finish: $CRED_DIR is still needed"
+  say "$SLUG: the wallet holds the app id and the key. $CRED_DIR is a cache and can be deleted"
+}
+
+cmd_rebuild() {
+  cached_or_rebuilt
+  [ -f "$CRED_DIR/slug" ] || ( umask 077; echo "$SLUG" > "$CRED_DIR/slug" )
+  say "$SLUG: app id and key are in $CRED_DIR. The installation id, when 'token' needs it: 'install-id'"
+}
+
 # A 9-minute App JWT, signed with the private key. Authenticates as the App itself.
 app_jwt() {
   need openssl
   local id pem now unsigned
-  id=$(cat "$CRED_DIR/app-id" 2>/dev/null) || die "no $CRED_DIR/app-id (run catch or convert)"
-  pem="$CRED_DIR/private-key.pem"; [ -r "$pem" ] || die "no private key at $pem"
+  cached_or_rebuilt
+  id=$(cat "$CRED_DIR/app-id")
+  pem="$CRED_DIR/private-key.pem"
   now=$(date +%s)
   unsigned="$(printf '{"alg":"RS256","typ":"JWT"}' | b64url).$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' "$((now - 60))" "$((now + 540))" "$id" | b64url)"
   printf '%s.%s' "$unsigned" "$(printf '%s' "$unsigned" | openssl dgst -sha256 -sign "$pem" -binary | b64url)"
@@ -164,7 +204,8 @@ cmd_verify() {
 # the permissions. GitHub refuses a request wider than the installation.
 cmd_token() {
   local inst body
-  inst=$(cat "$CRED_DIR/installation-id" 2>/dev/null) || die "no installation id (run install-id)"
+  [ -f "$CRED_DIR/installation-id" ] || cmd_install_id
+  inst=$(cat "$CRED_DIR/installation-id")
   body=$(jq -nc --argjson p "${PERMS:-null}" '{} + (if $p then {permissions:$p} else {} end) + (if ($ARGS.positional|length)>0 then {repositories:$ARGS.positional} else {} end)' --args "$@")
   app_api POST "/app/installations/$inst/access_tokens" "$body" | jq -er '.token'
 }
@@ -176,6 +217,8 @@ case "$CMD" in
   convert) convert_code "${1:?convert <code>}" ;;
   install-id) cmd_install_id ;;
   verify) cmd_verify ;;
+  register) cmd_register ;;
+  rebuild) cmd_rebuild ;;
   token) cmd_token "$@" ;;
-  *) die "unknown command: $CMD" ;;
+  *) die "unknown command: $CMD (check|manifest|catch|convert|install-id|verify|register|rebuild|token)" ;;
 esac

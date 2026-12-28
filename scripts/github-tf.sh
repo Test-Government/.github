@@ -36,12 +36,18 @@
 # The token is in no file of this repository and is never printed.
 #
 # The Renovate App's id and private key become Actions secrets of this repository
-# (tofu/github/actions_secrets.tf). They are read from where `scripts/github-app.sh
-# test-government-renovate catch` saved them:
+# (tofu/github/actions_secrets.tf). Their store is the admin wallet, entry
+# `test-government-renovate-app` (scripts/admin-wallet.sh; `scripts/github-app.sh
+# test-government-renovate register` puts them there). This script reads them as files:
 #        RENOVATE_CRED_DIR    default ~/.config/test-government/test-government-renovate
 #                             (app-id, private-key.pem)
-# Without both files the two variables stay empty: nothing is created, and secrets an earlier
-# apply from this state created are planned for removal. Read the plan.
+# That directory is a cache. A file that is missing is written from the wallet first, in the
+# same open that reads the token and the passphrase; a file that is there is used as it is.
+# Delete the directory whenever you like.
+# When the files are missing and the wallet cannot supply them:
+#   - the state holds the two secrets: REFUSED, because the plan would remove them.
+#     RENOVATE_SECRETS_REMOVE=1 lets it through, for the day they are meant to go;
+#   - the state holds none: the two variables stay empty and nothing is planned for them.
 #
 # State is LOCAL, gitignored and ENCRYPTED by tofu (state encryption, AES-GCM): once the Renovate
 # secrets are applied it holds the App's private key, and the clone is where agent sessions
@@ -49,7 +55,7 @@
 #   1. TOFU_STATE_PASSPHRASE already exported (a one-off).
 #   2. TOFU_STATE_PASSPHRASE_CMD: a command that prints it.
 #   3. The admin wallet: GH_ADMIN_KP_STATE_ENTRY, default tofu-state-passphrase (its Password
-#      field; the wallet is opened a second time, so a second touch).
+#      field; read in the same open as the token: one touch for a run).
 # TOFU_STATE_ENC_FALLBACK=1, for one run only, lets tofu read a state that is still plaintext and
 # write it back encrypted; `devbox run github-tofu apply` with it is the migration.
 # Rulesets and repositories are rebuilt from GitHub with `adopt`, so any owner can apply from a
@@ -58,20 +64,16 @@ set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 DIR="$ROOT/tofu/github"
 
-LOCAL=""
-for f in "$ROOT/github-tf.local" "$ROOT/../github-tf.local"; do
-  if [ -f "$f" ]; then LOCAL=$f; break; fi
-done
-if [ -n "$LOCAL" ]; then
-  if git -C "$ROOT" ls-files --error-unmatch -- "$LOCAL" >/dev/null 2>&1; then
-    echo "github-tf: REFUSED: $LOCAL is tracked by git. It is a local file: git rm --cached it." >&2; exit 1
-  fi
-  # The user's own file, not in the repository: nothing for shellcheck to follow.
-  set -a
-  # shellcheck source=/dev/null
-  . "$LOCAL"
-  set +a
-fi
+# The value tofu console answers an expression with, and nothing else: a string or a
+# jsonencode() comes as one quoted line, and tofu writes what it has to say about the state lock
+# and the state's encryption to the same stream.
+console_value() { tofu -chdir="$DIR" console | grep -x '".*"' | tail -n 1; }
+
+# The admin wallet: github-tf.local, kp_get, and the cache of an App's id and key.
+WHO=github-tf
+# shellcheck source=scripts/admin-wallet.sh
+. "$ROOT/scripts/admin-wallet.sh"
+wallet_settings || exit 1
 
 # The root applies from THIS checkout, so it has to be the default branch as it is on the remote:
 #   - behind it (tofu/github commits on the remote this checkout lacks): a merged change would read
@@ -115,39 +117,49 @@ fi
 if [ -z "${GITHUB_TOKEN:-}" ] && [ -n "${GITHUB_TOKEN_CMD:-}" ]; then
   GITHUB_TOKEN=$(sh -c "$GITHUB_TOKEN_CMD")
 fi
-# kp_get ENTRY: the Password field of an entry of the admin wallet, on stdout.
-kp_get() {
-  GH_ADMIN_KP_DB="${GH_ADMIN_KP_DB:-$HOME/Documents/test-government-admin.kdbx}"
-  GH_ADMIN_KP_KEY="${GH_ADMIN_KP_KEY-$HOME/Documents/test-government-admin.keyx}"
-  [ -f "$GH_ADMIN_KP_DB" ] || { echo "github-tf: no wallet at $GH_ADMIN_KP_DB for '$1' (set GH_ADMIN_KP_DB in github-tf.local, see github-tf.local.example)" >&2; return 1; }
-  KEEPASSXC_CLI="${KEEPASSXC_CLI:-keepassxc-cli}"
-  command -v "$KEEPASSXC_CLI" >/dev/null 2>&1 || { echo "github-tf: $KEEPASSXC_CLI not found (keepassxc is in devbox.json: run through devbox run github-tofu, or set KEEPASSXC_CLI)" >&2; return 1; }
-  kf=""; if [ -n "$GH_ADMIN_KP_KEY" ] && [ -f "$GH_ADMIN_KP_KEY" ]; then kf=1; fi
-  if   [ -n "${GH_ADMIN_KP_YUBIKEY:-}" ] && [ -n "$kf" ]; then "$KEEPASSXC_CLI" show -q --no-password -y "$GH_ADMIN_KP_YUBIKEY" -k "$GH_ADMIN_KP_KEY" -a Password "$GH_ADMIN_KP_DB" "$1"
-  elif [ -n "${GH_ADMIN_KP_YUBIKEY:-}" ];                 then "$KEEPASSXC_CLI" show -q --no-password -y "$GH_ADMIN_KP_YUBIKEY" -a Password "$GH_ADMIN_KP_DB" "$1"
-  elif [ -n "$kf" ];                                      then "$KEEPASSXC_CLI" show -q --no-password -k "$GH_ADMIN_KP_KEY" -a Password "$GH_ADMIN_KP_DB" "$1"
-  else                                                         "$KEEPASSXC_CLI" show -q -a Password "$GH_ADMIN_KP_DB" "$1"
-  fi
-}
-
-if [ -z "${GITHUB_TOKEN:-}" ]; then
-  GH_ADMIN_KP_ENTRY="${GH_ADMIN_KP_ENTRY:-github-test-government-admin}"
-  GITHUB_TOKEN=$(kp_get "$GH_ADMIN_KP_ENTRY")
-fi
-[ -n "${GITHUB_TOKEN:-}" ] || { echo "github-tf: the admin token is empty (wallet entry '${GH_ADMIN_KP_ENTRY:-}' has no password?)" >&2; exit 1; }
-export GITHUB_TOKEN
-
-# The state is encrypted by tofu itself, with a passphrase that is not in this clone. Without
-# TF_ENCRYPTION tofu refuses an encrypted state, and nothing here writes a plaintext one.
+# What this run needs from the admin wallet, in ONE open: the token and the state's passphrase,
+# unless they came another way, and whichever of the Renovate App's two files is missing, for
+# the subcommands that plan or change resources. Nothing needed, nothing opened.
 if [ -n "${TOFU_STATE_PASSPHRASE:-}" ] && [ -n "${TOFU_STATE_PASSPHRASE_CMD:-}" ]; then
   echo "github-tf: TOFU_STATE_PASSPHRASE and TOFU_STATE_PASSPHRASE_CMD are both set: keep one" >&2; exit 1
 fi
 if [ -z "${TOFU_STATE_PASSPHRASE:-}" ] && [ -n "${TOFU_STATE_PASSPHRASE_CMD:-}" ]; then
   TOFU_STATE_PASSPHRASE=$(sh -c "$TOFU_STATE_PASSPHRASE_CMD")
 fi
-if [ -z "${TOFU_STATE_PASSPHRASE:-}" ]; then
-  TOFU_STATE_PASSPHRASE=$(kp_get "${GH_ADMIN_KP_STATE_ENTRY:-tofu-state-passphrase}")
-fi
+GH_ADMIN_KP_ENTRY="${GH_ADMIN_KP_ENTRY:-github-test-government-admin}"
+GH_ADMIN_KP_STATE_ENTRY="${GH_ADMIN_KP_STATE_ENTRY:-tofu-state-passphrase}"
+RENOVATE_CRED_DIR="${RENOVATE_CRED_DIR:-$HOME/.config/test-government/test-government-renovate}"
+picked_all=""
+# read_needs SUBCOMMAND: in a function, for a list of requests of its own.
+read_needs() {
+  _rn_sub=$1; set --
+  what=""
+  if [ -z "${GITHUB_TOKEN:-}" ]; then set -- "$@" --password "$GH_ADMIN_KP_ENTRY"; what="the admin token"; fi
+  if [ -z "${TOFU_STATE_PASSPHRASE:-}" ]; then set -- "$@" --password "$GH_ADMIN_KP_STATE_ENTRY"; what="${what:+$what, }the state's passphrase"; fi
+  case "$_rn_sub" in
+    plan|apply|destroy|refresh|import)
+      if ! wallet_app_cached "$RENOVATE_CRED_DIR"; then
+        set -- "$@" --cache test-government-renovate-app "$RENOVATE_CRED_DIR"; what="${what:+$what, }the Renovate App's id and key"
+      fi ;;
+  esac
+  [ -n "$what" ] || return 0
+  if picked_all=$(wallet_read "$what" "$@"); then
+    printf '%s\n' "$picked_all" | wallet_fetch_unexported
+    return 0
+  fi
+  # Without the wallet a run can still go on when the token and the passphrase came another
+  # way: what the missing id and key mean is decided below, from the state.
+  [ -n "${GITHUB_TOKEN:-}" ] && [ -n "${TOFU_STATE_PASSPHRASE:-}" ]
+}
+read_needs "${1:-}" || exit 1
+if [ -z "${GITHUB_TOKEN:-}" ]; then GITHUB_TOKEN=$(printf '%s\n' "$picked_all" | picked password "$GH_ADMIN_KP_ENTRY"); fi
+if [ -z "${TOFU_STATE_PASSPHRASE:-}" ]; then TOFU_STATE_PASSPHRASE=$(printf '%s\n' "$picked_all" | picked password "$GH_ADMIN_KP_STATE_ENTRY"); fi
+unset picked_all
+[ -n "${GITHUB_TOKEN:-}" ] || { echo "github-tf: the admin token is empty (wallet entry '${GH_ADMIN_KP_ENTRY:-}' has no password?)" >&2; exit 1; }
+export GITHUB_TOKEN
+
+# The state is encrypted by tofu itself, with a passphrase that is not in this clone. Without
+# TF_ENCRYPTION tofu refuses an encrypted state, and nothing here writes a plaintext one.
 # It goes into a quoted string of tofu's configuration language: letters, digits and _+/=.- only.
 case "$TOFU_STATE_PASSPHRASE" in
   *[!A-Za-z0-9_+/=.-]*|'') echo "github-tf: the state passphrase is empty or has a character outside A-Za-z0-9_+/=.- (BOOTSTRAP.md, \"The state passphrase\")" >&2; exit 1 ;;
@@ -179,18 +191,31 @@ EOT
 export TF_ENCRYPTION
 unset TOFU_STATE_PASSPHRASE
 
-# The Renovate App's id and key, only for the subcommands that plan or change resources.
+tofu -chdir="$DIR" init -input=false >&2
+
+# The Renovate App's id and key, only for the subcommands that plan or change resources. The
+# wallet was asked for them above; whether their absence matters is read from the state, so
+# after init.
 case "${1:-}" in
   plan|apply|destroy|refresh|import)
-    RENOVATE_CRED_DIR="${RENOVATE_CRED_DIR:-$HOME/.config/test-government/test-government-renovate}"
-    if [ -f "$RENOVATE_CRED_DIR/app-id" ] && [ -f "$RENOVATE_CRED_DIR/private-key.pem" ]; then
+    if ! wallet_app_cached "$RENOVATE_CRED_DIR"; then
+      if tofu -chdir="$DIR" state list 2>/dev/null | grep -q '^github_actions_secret\.renovate_app_'; then
+        if [ "${RENOVATE_SECRETS_REMOVE:-}" = 1 ]; then
+          echo "github-tf: WARN: RENOVATE_SECRETS_REMOVE=1: this $1 removes the Renovate App's two Actions secrets." >&2
+        else
+          echo "github-tf: REFUSED: the state holds the Renovate App's two Actions secrets, and neither $RENOVATE_CRED_DIR nor the wallet has the App's id and key: this $1 would remove the secrets. Put them back (scripts/github-app.sh test-government-renovate register, where the files are), or set RENOVATE_SECRETS_REMOVE=1 to remove them on purpose." >&2
+          exit 1
+        fi
+      else
+        echo "github-tf: NOTE: no id and key of the Renovate App, and no secrets of it in the state: nothing is planned for them (BOOTSTRAP.md, step 8)." >&2
+      fi
+    fi
+    if wallet_app_cached "$RENOVATE_CRED_DIR"; then
       TF_VAR_renovate_app_id=$(cat "$RENOVATE_CRED_DIR/app-id")
       TF_VAR_renovate_app_private_key=$(cat "$RENOVATE_CRED_DIR/private-key.pem")
       export TF_VAR_renovate_app_id TF_VAR_renovate_app_private_key
     fi ;;
 esac
-
-tofu -chdir="$DIR" init -input=false >&2
 
 # GitHub API call with the admin token. The header goes to curl on stdin, so the token is not on
 # a command line for the process list to show. Usage: gh_api [curl options] <url>
@@ -200,9 +225,9 @@ gh_api() {
 }
 
 if [ "${1:-}" = adopt ]; then
-  org=$(echo 'var.org' | tofu -chdir="$DIR" console | tr -d '"')
-  repos=$(echo 'jsonencode(keys(var.repos))' | tofu -chdir="$DIR" console | jq -r 'fromjson[]')
-  tagged=$(echo 'jsonencode([for k, v in var.repos : k if v.protect_tags])' | tofu -chdir="$DIR" console | jq -r 'fromjson[]')
+  org=$(echo 'var.org' | console_value | tr -d '"')
+  repos=$(echo 'jsonencode(keys(var.repos))' | console_value | jq -r 'fromjson[]')
+  tagged=$(echo 'jsonencode([for k, v in var.repos : k if v.protect_tags])' | console_value | jq -r 'fromjson[]')
   in_words() { for w in $2; do [ "$w" = "$1" ] && return 0; done; return 1; }
   for r in $repos; do
     # A repository this root declares (created by repos.tf, or imported) goes back into state too:
@@ -247,7 +272,7 @@ fi
 # the imports and no change. From then on a setting changes by editing repos_imported.tf.
 if [ "${1:-}" = import-repos ]; then
   [ ! -e "$DIR/repos_imported.tf" ] || { echo "github-tf: $DIR/repos_imported.tf exists; the existing repositories are already declared" >&2; exit 1; }
-  echo 'jsonencode(keys(var.repos))' | tofu -chdir="$DIR" console | jq -r 'fromjson[]' | while read -r r; do
+  echo 'jsonencode(keys(var.repos))' | console_value | jq -r 'fromjson[]' | while read -r r; do
     addr=$(printf '%s' "$r" | sed 's/^\./dot_/; s/[^A-Za-z0-9_]/_/g')
     if grep -qs "^resource \"github_repository\" \"$addr\"" "$DIR"/*.tf; then continue; fi   # created here: already declared
     printf 'import {\n  to = github_repository.%s\n  id = "%s"\n}\n\n' "$addr" "$r"
@@ -262,7 +287,7 @@ tofu -chdir="$DIR" "$@" || exit $?
 # After a successful apply: private vulnerability reporting ON for every public, unarchived
 # repository of the organisation. SECURITY.md sends reporters to it, and there is no provider
 # resource for it. The PUT is idempotent and is never turned off here.
-org=$(echo 'var.org' | tofu -chdir="$DIR" console | tr -d '"')
+org=$(echo 'var.org' | console_value | tr -d '"')
 # Two steps, not a pipe: in a pipe the status would be jq's, and a failed listing would read as
 # "no repositories". One page of 100: say so when it is full, instead of stopping silently.
 listing=$(gh_api "https://api.github.com/orgs/$org/repos?type=public&per_page=100") \
