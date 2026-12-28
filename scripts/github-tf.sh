@@ -143,7 +143,10 @@ read_needs() {
       fi ;;
   esac
   [ -n "$what" ] || return 0
-  picked_all=$(wallet_read "$what" "$@") && return 0
+  if picked_all=$(wallet_read "$what" "$@"); then
+    printf '%s\n' "$picked_all" | wallet_fetch_unexported
+    return 0
+  fi
   # Without the wallet a run can still go on when the token and the passphrase came another
   # way: what the missing id and key mean is decided below, from the state.
   [ -n "${GITHUB_TOKEN:-}" ] && [ -n "${TOFU_STATE_PASSPHRASE:-}" ]

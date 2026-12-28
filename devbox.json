@@ -3,7 +3,7 @@
     "opentofu":   "latest",
     "jq":         "latest",
     "keepassxc":  "latest",
-    "python":     "3.15",
+    "python":     { "version": "3.15", "disable_plugin": true },
     "gitleaks":   "latest",
     "shellcheck": "latest",
     "actionlint": "latest"

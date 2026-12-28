@@ -37,38 +37,43 @@ wallet_settings() {
   for _ws_f in "$ROOT/github-tf.local" "$ROOT/../github-tf.local"; do
     if [ -f "$_ws_f" ]; then _ws_local=$_ws_f; break; fi
   done
-  [ -n "$_ws_local" ] || return 0
-  if git -C "$ROOT" ls-files --error-unmatch -- "$_ws_local" >/dev/null 2>&1; then
-    echo "$WHO: REFUSED: $_ws_local is tracked by git. It is a local file: git rm --cached it." >&2
-    return 1
+  if [ -n "$_ws_local" ]; then
+    if git -C "$ROOT" ls-files --error-unmatch -- "$_ws_local" >/dev/null 2>&1; then
+      echo "$WHO: REFUSED: $_ws_local is tracked by git. It is a local file: git rm --cached it." >&2
+      return 1
+    fi
+    # The user's own file, not in the repository: nothing for shellcheck to follow.
+    set -a
+    # shellcheck source=/dev/null
+    . "$_ws_local"
+    set +a
   fi
-  # The user's own file, not in the repository: nothing for shellcheck to follow.
-  set -a
-  # shellcheck source=/dev/null
-  . "$_ws_local"
-  set +a
+  # The defaults, here and once: every function below names the wallet, some of them inside
+  # $(…) or a pipe, where a default set on the way would be lost to the caller.
+  GH_ADMIN_KP_DB="${GH_ADMIN_KP_DB:-$HOME/Documents/test-government-admin.kdbx}"
+  GH_ADMIN_KP_KEY="${GH_ADMIN_KP_KEY-$HOME/Documents/test-government-admin.keyx}"
+  KEEPASSXC_CLI="${KEEPASSXC_CLI:-keepassxc-cli}"
 }
 
 # kp_ready FOR: the wallet and the CLI are there, or a message that names what FOR was wanted.
 kp_ready() {
-  GH_ADMIN_KP_DB="${GH_ADMIN_KP_DB:-$HOME/Documents/test-government-admin.kdbx}"
-  GH_ADMIN_KP_KEY="${GH_ADMIN_KP_KEY-$HOME/Documents/test-government-admin.keyx}"
-  KEEPASSXC_CLI="${KEEPASSXC_CLI:-keepassxc-cli}"
   [ -f "$GH_ADMIN_KP_DB" ] || { echo "$WHO: no wallet at $GH_ADMIN_KP_DB for $1 (set GH_ADMIN_KP_DB in github-tf.local, see github-tf.local.example)" >&2; return 1; }
   command -v "$KEEPASSXC_CLI" >/dev/null 2>&1 || { echo "$WHO: $KEEPASSXC_CLI not found (keepassxc is in devbox.json: run through devbox, or set KEEPASSXC_CLI)" >&2; return 1; }
 }
 
 # kp SUBCOMMAND [options] ARGUMENTS: one open of the wallet by keepassxc-cli. The database is the
-# first of the arguments, as keepassxc-cli wants it. Call kp_ready first.
+# first of the arguments, as keepassxc-cli wants it. It makes sure of the wallet itself
+# (kp_ready): a caller that ran kp_ready inside $(…) has its defaults there, not here.
 # What keepassxc-cli writes to stderr is shown as it comes (the request to touch the key is
 # there) and kept, to tell a key that was busy from an answer: only the first is tried again.
 kp() {
+  kp_ready "$1" || return 1
   _kp_err=$(mktemp "${TMPDIR:-/tmp}/admin-wallet-kp.XXXXXX") || return 1
   _kp_n=0
   while :; do
     _kp_n=$((_kp_n + 1))
     { { _kp_rc=0; kp_once "$@" 2>&1 1>&3 3>&- || _kp_rc=$?; echo "$_kp_rc" > "$_kp_err.rc"; } | tee "$_kp_err" >&2; } 3>&1
-    _kp_rc=$(cat "$_kp_err.rc")
+    _kp_rc=$(cat "$_kp_err.rc" 2>/dev/null) || _kp_rc=1
     if [ "$_kp_rc" != 0 ] && [ "$_kp_n" -lt 4 ] && grep -qi 'resource busy\|could not find interface for hardware key' "$_kp_err"; then
       echo "$WHO: the hardware key was busy: asking again in 2 s (attempt $((_kp_n + 1)) of 4)" >&2
       sleep 2
@@ -103,6 +108,27 @@ wallet_read() {
   kp export -f xml "$GH_ADMIN_KP_DB" | WHO="$WHO" python3 -I "$ROOT/scripts/admin-wallet-read.py" "$@" \
     || { echo "$WHO: the admin wallet did not open" >&2; return 1; }
 }
+# wallet_fetch_unexported: for each "unexported" line of wallet_read's output on stdin, fetch
+# that attachment with keepassxc-cli itself, one more open each: an export that names an
+# attachment and does not carry it. A file that is there is left; a file is written whole.
+wallet_fetch_unexported() {
+  _fu_tab=$(printf '\t')
+  while IFS=$_fu_tab read -r _fu_kind _fu_entry _fu_name _fu_file; do
+    [ "$_fu_kind" = unexported ] || continue
+    [ ! -f "$_fu_file" ] || continue
+    echo "$WHO: the export does not carry $_fu_entry/$_fu_name: opening the wallet once more for it" >&2
+    sleep "${GH_ADMIN_KP_PAUSE:-1}"
+    rm -f "$_fu_file.part"
+    if ( umask 077; kp attachment-export "$GH_ADMIN_KP_DB" "$_fu_entry" "$_fu_name" "$_fu_file.part" </dev/null ) && [ -s "$_fu_file.part" ]; then
+      chmod 600 "$_fu_file.part" && mv "$_fu_file.part" "$_fu_file"
+      echo "$WHO: + $_fu_file (from the wallet entry '$_fu_entry')" >&2
+    else
+      rm -f "$_fu_file.part"
+      echo "$WHO: could not export $_fu_entry/$_fu_name" >&2
+    fi
+  done
+}
+
 # picked KIND ENTRY: the value of one line of wallet_read's output, read from stdin.
 picked() { awk -F '\t' -v k="$1" -v e="$2" '$1 == k && $2 == e { sub(/^[^\t]*\t[^\t]*\t/, ""); print; exit }'; }
 
@@ -116,7 +142,9 @@ wallet_app_cached() { [ -f "$1/app-id" ] && [ -f "$1/private-key.pem" ]; }
 # Returns 0 when both files are there afterwards; otherwise 1, after saying what is missing.
 wallet_app_rebuild() {
   if wallet_app_cached "$2"; then return 0; fi
-  wallet_read "the id and key of $1" --cache "$1-app" "$2" >/dev/null || return 1
+  _rb_got=$(wallet_read "the id and key of $1" --cache "$1-app" "$2") || return 1
+  kp_ready "the key of $1" || return 1
+  printf '%s\n' "$_rb_got" | wallet_fetch_unexported
   wallet_app_cached "$2"
 }
 
@@ -131,20 +159,28 @@ wallet_app_register() {
   wallet_app_cached "$_rg_dir" || { echo "$WHO: nothing to register: $_rg_dir lacks app-id or private-key.pem" >&2; return 1; }
   _rg_id=$(cat "$_rg_dir/app-id")
   case "$_rg_id" in ''|*[!0-9]*) echo "$WHO: $_rg_dir/app-id is not an App id" >&2; return 1 ;; esac
+  # Here, not only inside the read below: that one runs in $(…), and the changes after it name
+  # the wallet themselves.
+  kp_ready "the entry '$_rg_entry'" || return 1
 
   # What the wallet holds: the entry's user name on stdout, its key in a file of the cache
   # directory (700), which is compared there and removed whatever happens.
   _rg_tmp="$_rg_dir/.wallet-copy.$$"
   rm -f "$_rg_tmp"
   _rg_got=$(wallet_read "the entry '$_rg_entry'" --attachment "$_rg_entry" private-key.pem "$_rg_tmp") || { rm -f "$_rg_tmp"; return 1; }
+  printf '%s\n' "$_rg_got" | wallet_fetch_unexported
   _rg_same=0; _rg_had=0
   if [ -f "$_rg_tmp" ]; then
     _rg_had=1
-    if cmp -s "$_rg_tmp" "$_rg_dir/private-key.pem"; then _rg_same=1; fi
+    if cmp -s "$_rg_tmp" "$_rg_dir/private-key.pem"; then
+      _rg_same=1
+    else
+      echo "$WHO: the wallet's private-key.pem ($(wc -c < "$_rg_tmp" | tr -d ' ') bytes) is not $_rg_dir/private-key.pem ($(wc -c < "$_rg_dir/private-key.pem" | tr -d ' ') bytes)" >&2
+    fi
   fi
   rm -f "$_rg_tmp"
 
-  if [ -z "$_rg_got" ]; then
+  if ! printf '%s\n' "$_rg_got" | grep -q '^user'; then
     kp_change add -u "$_rg_id" "$GH_ADMIN_KP_DB" "$_rg_entry" >/dev/null || { echo "$WHO: could not create the wallet entry '$_rg_entry'" >&2; return 1; }
     echo "$WHO: + wallet entry '$_rg_entry' (App id $_rg_id)" >&2
   else
@@ -163,7 +199,8 @@ wallet_app_register() {
   fi
   kp_change attachment-import -f "$GH_ADMIN_KP_DB" "$_rg_entry" private-key.pem "$_rg_dir/private-key.pem" >/dev/null \
     || { echo "$WHO: could not import the key into the wallet entry '$_rg_entry'" >&2; return 1; }
-  wallet_read "the key just imported, to compare it" --attachment "$_rg_entry" private-key.pem "$_rg_tmp" >/dev/null || { rm -f "$_rg_tmp"; return 1; }
+  _rg_got=$(wallet_read "the key just imported, to compare it" --attachment "$_rg_entry" private-key.pem "$_rg_tmp") || { rm -f "$_rg_tmp"; return 1; }
+  printf '%s\n' "$_rg_got" | wallet_fetch_unexported
   if [ -f "$_rg_tmp" ] && cmp -s "$_rg_tmp" "$_rg_dir/private-key.pem"; then
     rm -f "$_rg_tmp"
     if [ "$_rg_had" = 1 ]; then

@@ -128,7 +128,8 @@ That directory, `~/.config/test-government/<slug>/`, is a cache from then on. De
 you like. Whatever needs the files writes the missing ones from the wallet first:
 `devbox run github-tofu plan` and `apply`, in the one open of the wallet that also reads the
 token and the passphrase, and `install-id`, `verify` and `token` of `scripts/github-app.sh`,
-with one open of their own. To have them back without doing anything else:
+with one open of their own. Where KeePassXC's export names the attachment and does not carry
+it, the key takes one more open, and the script says so. To have them back without doing anything else:
 
 ```sh
 scripts/github-app.sh test-government-renovate rebuild

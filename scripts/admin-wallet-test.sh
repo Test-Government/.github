@@ -29,7 +29,10 @@ cp "$here/github-apps.json" "$repo/"
 slug=test-government-renovate
 entry=$slug-app
 cache=$HOME/.config/test-government/$slug
-db=$work/wallet.kdbx; keyfile=$work/wallet.keyx
+# The wallet and its keyfile are where the scripts look without being told, in this HOME:
+# github-tf.local names neither, as an owner's need not.
+mkdir -p "$HOME/Documents"
+db=$HOME/Documents/test-government-admin.kdbx; keyfile=$HOME/Documents/test-government-admin.keyx
 
 # The shim: one line per call, then the real CLI.
 cat > "$bin/kp-shim" << EOF
@@ -39,6 +42,11 @@ if [ -s "$state/busy" ]; then
   n=\$(cat "$state/busy"); if [ "\$n" -gt 1 ]; then echo \$((n - 1)) > "$state/busy"; else rm -f "$state/busy"; fi
   echo 'Hardware key USB error: Resource busy' >&2
   exit 1
+fi
+# An export that names the attachments and does not carry them.
+if [ "\$1" = export ] && [ -e "$state/no-binaries" ]; then
+  "$real_cli" "\$@" | sed '/<Binaries>/,/<\\/Binaries>/d'
+  exit 0
 fi
 exec "$real_cli" "\$@"
 EOF
@@ -81,8 +89,6 @@ tf()  { ( cd "$repo" && sh scripts/github-tf.sh "$@" ) > "$state/out" 2>&1; }
 said() { grep -q -- "$1" "$state/out"; }
 
 cat > "$repo/github-tf.local" << EOF
-GH_ADMIN_KP_DB="$db"
-GH_ADMIN_KP_KEY="$keyfile"
 KEEPASSXC_CLI="$bin/kp-shim"
 GH_ADMIN_KP_PAUSE=0
 EOF
@@ -163,6 +169,18 @@ reset; name="plan, token and passphrase from the environment, the cache there: t
 tf plan >/dev/null 2>&1 || true
 reset
 if GITHUB_TOKEN=stand-in TOFU_STATE_PASSPHRASE=stand-in-passphrase-0123456789 tf plan && [ "$(calls)" = 0 ] && [ "$(cat "$state/var-id")" = 6400001 ]; then ok "$name"; else bad "$name" "calls $(calls): $(cat "$state/out")"; fi
+
+# --- an export without the attachments' content -----------------------------------------------
+: > "$state/no-binaries"
+rm -rf "$cache"
+reset; name="export without content: rebuild fetches the key with a second open, byte for byte"
+if app rebuild && [ "$(calls)" = 2 ] && [ "$(sha "$cache/private-key.pem")" = "$rotated" ] && [ "$(mode "$cache/private-key.pem")" = 600 ]; then ok "$name"; else bad "$name" "calls $(calls): $(cat "$state/out")"; fi
+reset; before=$(sha "$db"); name="export without content: register again changes nothing, 2 opens"
+if app register && [ "$(grep -c ': = wallet' "$state/out")" = 2 ] && [ "$(sha "$db")" = "$before" ] && [ "$(calls)" = 2 ]; then ok "$name"; else bad "$name" "calls $(calls): $(cat "$state/out")"; fi
+rm -rf "$cache"
+reset; name="export without content: a plan with the cache deleted is 2 opens and has the key"
+if tf plan && [ "$(calls)" = 2 ] && [ "$(sha "$cache/private-key.pem")" = "$rotated" ] && [ -s "$state/var-key" ]; then ok "$name"; else bad "$name" "calls $(calls): $(cat "$state/out")"; fi
+rm -f "$state/no-binaries"
 
 # --- a hardware key that is busy -------------------------------------------------------------
 rm -rf "$cache"; echo 2 > "$state/busy"
