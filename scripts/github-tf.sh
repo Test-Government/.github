@@ -58,6 +58,11 @@ set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 DIR="$ROOT/tofu/github"
 
+# The value tofu console answers an expression with, and nothing else: a string or a
+# jsonencode() comes as one quoted line, and tofu writes what it has to say about the state lock
+# and the state's encryption to the same stream.
+console_value() { tofu -chdir="$DIR" console | grep -x '".*"' | tail -n 1; }
+
 LOCAL=""
 for f in "$ROOT/github-tf.local" "$ROOT/../github-tf.local"; do
   if [ -f "$f" ]; then LOCAL=$f; break; fi
@@ -200,9 +205,9 @@ gh_api() {
 }
 
 if [ "${1:-}" = adopt ]; then
-  org=$(echo 'var.org' | tofu -chdir="$DIR" console | tr -d '"')
-  repos=$(echo 'jsonencode(keys(var.repos))' | tofu -chdir="$DIR" console | jq -r 'fromjson[]')
-  tagged=$(echo 'jsonencode([for k, v in var.repos : k if v.protect_tags])' | tofu -chdir="$DIR" console | jq -r 'fromjson[]')
+  org=$(echo 'var.org' | console_value | tr -d '"')
+  repos=$(echo 'jsonencode(keys(var.repos))' | console_value | jq -r 'fromjson[]')
+  tagged=$(echo 'jsonencode([for k, v in var.repos : k if v.protect_tags])' | console_value | jq -r 'fromjson[]')
   in_words() { for w in $2; do [ "$w" = "$1" ] && return 0; done; return 1; }
   for r in $repos; do
     # A repository this root declares (created by repos.tf, or imported) goes back into state too:
@@ -247,7 +252,7 @@ fi
 # the imports and no change. From then on a setting changes by editing repos_imported.tf.
 if [ "${1:-}" = import-repos ]; then
   [ ! -e "$DIR/repos_imported.tf" ] || { echo "github-tf: $DIR/repos_imported.tf exists; the existing repositories are already declared" >&2; exit 1; }
-  echo 'jsonencode(keys(var.repos))' | tofu -chdir="$DIR" console | jq -r 'fromjson[]' | while read -r r; do
+  echo 'jsonencode(keys(var.repos))' | console_value | jq -r 'fromjson[]' | while read -r r; do
     addr=$(printf '%s' "$r" | sed 's/^\./dot_/; s/[^A-Za-z0-9_]/_/g')
     if grep -qs "^resource \"github_repository\" \"$addr\"" "$DIR"/*.tf; then continue; fi   # created here: already declared
     printf 'import {\n  to = github_repository.%s\n  id = "%s"\n}\n\n' "$addr" "$r"
@@ -262,7 +267,7 @@ tofu -chdir="$DIR" "$@" || exit $?
 # After a successful apply: private vulnerability reporting ON for every public, unarchived
 # repository of the organisation. SECURITY.md sends reporters to it, and there is no provider
 # resource for it. The PUT is idempotent and is never turned off here.
-org=$(echo 'var.org' | tofu -chdir="$DIR" console | tr -d '"')
+org=$(echo 'var.org' | console_value | tr -d '"')
 # Two steps, not a pipe: in a pipe the status would be jq's, and a failed listing would read as
 # "no repositories". One page of 100: say so when it is full, instead of stopping silently.
 listing=$(gh_api "https://api.github.com/orgs/$org/repos?type=public&per_page=100") \
